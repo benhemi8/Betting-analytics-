@@ -74,7 +74,7 @@ def helpers():
 
     return dict(fmt=fmt, TEAMS=ns.TEAMS, rank_cls=rank_cls, initials=initials, team_color=team_color,
                 COND_ICONS=COND_ICONS, kickoff=sc.kickoff_label, week_label=sc.week_label,
-                week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND)
+                week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND, fav=favorite_team())
 
 
 # Weather conditions are shown as words; the old emoji icons read as decoration.
@@ -91,6 +91,48 @@ def best_worst(rows):
     if best["wins"] / best["games"] == worst["wins"] / worst["games"]:
         return None, None  # same win rate everywhere, so no real best or worst
     return best["condition"], worst["condition"]
+
+
+# Favorite team, remembered without an account: one cookie holding a team abbreviation, set by the server.
+# No Domain attribute, so it belongs only to the host that set it (www.lineworka.com through the Cloudflare
+# Worker, or the pythonanywhere.com address). HttpOnly because only the server reads it.
+FAV_COOKIE = "fav_team"
+FAV_MAX_AGE = 400 * 24 * 3600  # about 13 months, the longest browsers keep a cookie
+
+
+def favorite_team():
+    """The visitor's saved team, or None. Anything that isn't a team abbreviation is ignored."""
+    v = (request.cookies.get(FAV_COOKIE) or "").upper()
+    return v if v in ns.TEAMS else None
+
+
+def _safe_next(target, fallback):
+    """Only same-site paths, so the form can't be used to send people elsewhere."""
+    if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
+        return target
+    return fallback
+
+
+@app.route("/favorite", methods=["POST"])
+def favorite():
+    team = request.form.get("team", "").upper()
+    resp = redirect(_safe_next(request.form.get("next"), url_for("games")), code=303)
+    secure = request.is_secure or request.headers.get("X-Forwarded-Proto", "").lower() == "https"
+    if team in ns.TEAMS:
+        resp.set_cookie(FAV_COOKIE, team, max_age=FAV_MAX_AGE, path="/", secure=secure, httponly=True, samesite="Lax")
+    else:  # an empty or unknown team clears it
+        resp.delete_cookie(FAV_COOKIE, path="/", secure=secure, httponly=True, samesite="Lax")
+    return resp
+
+
+@app.after_request
+def _vary_on_cookie(resp):
+    """Pages now differ by the favorite-team cookie, so no shared cache may hand one visitor's page to another."""
+    if resp.mimetype == "text/html":
+        resp.vary.add("Cookie")
+        if "Cache-Control" not in resp.headers:
+            resp.headers["Cache-Control"] = "private, max-age=0"
+    return resp
 
 
 @app.route("/teams")
@@ -384,7 +426,9 @@ def games():
     days = {}
     for c in left:
         days.setdefault(c["g"]["gameday"], []).append(c)
-    return render_template("games.html", weeks=weeks[:6], week=week, cards=cards, days=days, left=left,
+    fav = favorite_team()
+    fav_card = next((c for c in cards if fav in (c["g"]["home_team"], c["g"]["away_team"])), None) if fav else None
+    return render_template("games.html", weeks=weeks[:6], week=week, cards=cards, days=days, left=left, fav_card=fav_card,
                            done=[c for c in cards if c["done"]], flagged=[c for c in left if c["key_out"]],
                            reports_out=any(r is not None for r in reports.values()),
                            missing=_missing_files(), test=settings.MODEL_TEST, **common)
@@ -512,6 +556,8 @@ def matchup():
     t = ns.team_table(season)
     home = request.args.get("home", "").upper()
     away = request.args.get("away", "").upper()
+    if not home and not away and favorite_team() in t.index:
+        away = favorite_team()  # no teams picked: open the visitor's team's next game
     if away in t.index and (home not in t.index or home == away):
         # Only one team picked: use its next game, or the best other team.
         g = _next_game(season, away)

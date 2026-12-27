@@ -2,3 +2,4 @@ flask>=2.2
 pandas>=1.5
 requests
 pyarrow  # only needed by update_data.py (reads the nflverse parquet files)
+numpy

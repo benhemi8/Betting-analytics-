@@ -16,20 +16,16 @@
 </div>
 <p class="when">
   {% if game %}{{ kickoff(game)|replace(' · ', ' at ') }}, {{ game.stadium }}{% if neutral %} (neutral site){% endif %}.{% else %}Not on the {{ season }} schedule, so this is a what-if{% if neutral %} at a neutral site{% endif %}.{% endif %}
-  {% if cond == 'auto' and auto_wx %}Forecast {{ auto_wx.label|lower|replace('°f', '°F') }}.{% else %}Weather set to {{ condition|lower }}.{% endif %}
+  {% if auto_wx %}Forecast {{ auto_wx.label|lower|replace('°f', '°F') }}.{% endif %}
 </p>
 <details class="change">
-  <summary>Change teams or weather</summary>
+  <summary>Change teams</summary>
   <form class="cmp-pick pred-pick" method="get">
     <input type="hidden" name="season" value="{{ season }}">
     <input type="hidden" name="swap" value="1">
     {{ team_select('away', away, home) }}
     <a class="swap" href="{{ url_for('matchup', away=home, home=away, season=season, swap=1) }}" title="Swap home and away" aria-label="Swap home and away">⇄</a>
     {{ team_select('home', home, away) }}
-    <select class="select" name="cond" aria-label="Weather" onchange="this.form.submit()">
-      <option value="auto" {{ 'selected' if cond == 'auto' }}>{{ 'Forecast weather' if auto_wx else 'Mild weather' }}</option>
-      {% for c in conditions %}<option value="{{ c }}" {{ 'selected' if cond == c }}>{{ c }}</option>{% endfor %}
-    </select>
     <label class="check"><input type="checkbox" name="neutral" value="1" {{ 'checked' if neutral }} onchange="this.form.submit()"> Neutral site</label>
   </form>
 </details>
@@ -162,15 +158,10 @@
       <div class="wx-big"><span class="ico">{{ COND_ICONS.get(condition, '') }}</span>
         <div><div class="nm">{{ condition }}</div>
           {% if cond == 'auto' and auto_wx %}<div class="ln">{{ auto_wx.label }}</div><div class="faint small">{{ auto_wx.source }}</div>
-          {% elif cond != 'auto' %}<div class="faint small">You picked this condition.</div>
-          {% else %}<div class="faint small">These teams aren't scheduled to meet, so mild weather is assumed. Pick a condition at the top to try others.</div>{% endif %}
+          {% else %}<div class="faint small">No forecast for this matchup.</div>{% endif %}
         </div>
       </div>
-      {% set wx_a, wx_h = pred.parts[away].weather, pred.parts[home].weather %}
-      <p class="small muted" style="margin-top:14px">
-        Weather adds {{ '%+.1f'|format(wx_a) }} points for {{ away }} and {{ '%+.1f'|format(wx_h) }} for {{ home }} compared with an average game.
-        That comes from how scoring changes league-wide in this weather, plus a smaller amount for how each team has done in it over the last two seasons.
-      </p>
+      <p class="small muted" style="margin-top:14px">Our total accounts for wind and cold at outdoor stadiums. The table shows how each team has done in each kind of weather this season.</p>
     </div>
     <div class="card cmp-table">
       <div class="cmp-row head"><div class="val a"><b class="tname" style="--t: {{ ra.color }}">{{ away }}</b></div><div class="lbl faint">Record and points this season</div><div class="val b"><b class="tname" style="--t: {{ rh.color }}">{{ home }}</b></div></div>
@@ -189,21 +180,25 @@
 <section class="tab-panel" id="tab-model" hidden>
   <div class="grid grid-2">
     <div class="card">
-      <h2>How the score is built</h2>
-      <table class="compact"><thead><tr><th></th><th class="num">{{ away }}</th><th class="num">{{ home }}</th></tr></thead><tbody>
-        <tr><td>League average</td><td class="num">{{ fmt(pred.parts[away].base) }}</td><td class="num">{{ fmt(pred.parts[home].base) }}</td></tr>
-        <tr><td>Own offense</td><td class="num">{{ '%+.1f'|format(pred.parts[away].offense) }}</td><td class="num">{{ '%+.1f'|format(pred.parts[home].offense) }}</td></tr>
-        <tr><td>Opponent's defense</td><td class="num">{{ '%+.1f'|format(pred.parts[away].defense) }}</td><td class="num">{{ '%+.1f'|format(pred.parts[home].defense) }}</td></tr>
-        <tr><td>Home field</td><td class="num">{{ '%+.1f'|format(pred.parts[away].home) }}</td><td class="num">{{ '%+.1f'|format(pred.parts[home].home) }}</td></tr>
-        <tr><td>Weather</td><td class="num">{{ '%+.1f'|format(pred.parts[away].weather) }}</td><td class="num">{{ '%+.1f'|format(pred.parts[home].weather) }}</td></tr>
-        <tr class="total"><td><b>Predicted points</b></td><td class="num"><b>{{ pred.away_pts }}</b></td><td class="num"><b>{{ pred.home_pts }}</b></td></tr>
+      <h2>What moves our number</h2>
+      <p class="hint" style="margin-top:0">Points each part adds. Margin is {{ home }} minus {{ away }}.</p>
+      <table class="compact"><thead><tr><th></th><th class="num">Margin</th><th class="num">Total</th></tr></thead><tbody>
+        {% set m, tt = explain.margin, explain.total %}
+        <tr><td>Team strength</td><td class="num">{{ '%+.1f'|format(m[1][1]) }}</td><td class="num">{{ '%+.1f'|format(tt[1][1]) }}</td></tr>
+        <tr><td>Home field and starting point</td><td class="num">{{ '%+.1f'|format(m[0][1]) }}</td><td class="num">{{ '%.1f'|format(tt[0][1] + tt[2][1]) }}</td></tr>
+        <tr><td>Neutral site</td><td class="num">{{ '%+.1f'|format(m[2][1]) }}</td><td class="num"></td></tr>
+        <tr><td>Rest</td><td class="num">{{ '%+.1f'|format(m[3][1]) }}</td><td class="num"></td></tr>
+        <tr><td>Dome, wind and cold</td><td class="num"></td><td class="num">{{ '%+.1f'|format(tt[3][1]) }}</td></tr>
+        <tr><td>Quarterback change</td><td class="num">{{ '%+.1f'|format(m[4][1]) }}</td><td class="num">{{ '%+.1f'|format(tt[4][1]) }}</td></tr>
+        <tr><td>Division game</td><td class="num">{{ '%+.1f'|format(m[5][1]) }}</td><td class="num">{{ '%+.1f'|format(tt[5][1]) }}</td></tr>
+        <tr class="total"><td><b>Our number</b></td><td class="num"><b>{{ '%+.1f'|format(pred.margin) }}</b></td><td class="num"><b>{{ '%.1f'|format(pred.total) }}</b></td></tr>
       </tbody></table>
     </div>
     <div class="card">
       <h2>What it knows</h2>
-      <p class="small muted">Offense and defense are points per game above or below the league average. Early in a season they lean partly on last season's numbers until a team has played about four games.</p>
-      <p class="small muted">The win chance comes from how far real NFL results usually land from a prediction like this one (about two touchdowns either way).</p>
-      <p class="small muted">It doesn't know about injuries, rest or who's starting at quarterback, so treat it as a starting point.</p>
+      <p class="small muted">Each team gets offense and defense ratings for points, EPA per play, success rate, passing and running, adjusted for the opponents it faced. Recent games count more, and last season fades as this one goes on.</p>
+      <p class="small muted">It also uses home field, neutral sites, rest, division games, wind and cold, and whether a team is starting a different quarterback from its usual one. It doesn't use any other injuries.</p>
+      <p class="small muted">The weights were fit on 2011 to 2022 and tested on {{ "{:,}".format(test.games) }} later games it never saw. The book's closing line was more accurate in every test season.</p>
     </div>
   </div>
 </section>

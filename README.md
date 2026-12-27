@@ -11,7 +11,8 @@ The menu has four parts: **This week**, **Teams**, **Players** and **Insights**.
 goes and when it last refreshed (a yellow banner appears if it hasn't refreshed for more than 3 days in season).
 
 - **This week** `/` (also `/games`) every game this week in one table: the book's spread and total with our number beside
-  it for reference, plus the model's tested record (`MODEL_TEST` in `settings.py`). Yellow marks a team's leading passer,
+  it for reference, plus the model's tested record (`MODEL_TEST` in `settings.py`). Our number comes from the
+  tested spread and total model in `line_model.py` (see `research/RESULTS.md`), through `our_numbers.py`. Yellow marks a team's leading passer,
   rusher or receiver listed out or doubtful. Played games fold into "Earlier this week".
 - **Teams** `/teams` standings by division (or every stat in one sortable table) and league leaders.
   `/team/KC` has tabs: Overview (next game, key numbers, strengths and weaknesses), Players, Form (last 3 games vs

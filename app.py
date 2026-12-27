@@ -4,6 +4,7 @@ from flask import Flask, abort, jsonify, redirect, render_template, request, url
 
 import nfl_stats as ns
 import market as mk
+import our_numbers as our
 import schedule as sc
 import settings
 
@@ -180,7 +181,7 @@ def _game_card(season, g):
     pred = None
     t = ns.team_table(season)
     if g["home_team"] in t.index and g["away_team"] in t.index:
-        pred = sc.predict(season, g["home_team"], g["away_team"], wx["condition"], neutral)
+        pred = our.week(season, g["week"]).get((g["away_team"], g["home_team"]))
     return dict(g=g, wx=wx, pred=pred, neutral=neutral, lv=line_view(g, pred), done=_started(g),
                 home=t.loc[g["home_team"]].to_dict() if g["home_team"] in t.index else None,
                 away=t.loc[g["away_team"]].to_dict() if g["away_team"] in t.index else None)
@@ -202,13 +203,17 @@ def line_view(g, pred):
     """
     if not pred:
         return None
-    hp, ap = int(pred["home_pts"]), int(pred["away_pts"])
+    # Score from our margin (home minus away) and total, rounded to whole points.
+    hp = int(round((pred["total"] + pred["margin"]) / 2))
+    ap = int(round((pred["total"] - pred["margin"]) / 2))
     home, away = g["home_team"], g["away_team"]
     ours_margin = hp - ap  # home minus away
     out = dict(home_pts=hp, away_pts=ap, p_home=pred["p_home"],
                ours=_fmt_spread(home if ours_margin > 0 else away, -abs(ours_margin)) if ours_margin else "Even",
                our_total=hp + ap, book=None, total=None, gap=None, tgap=None)
-    spread, total = g.get("spread_line"), g.get("total_line")
+    # The book's line the model was graded against (lines_history), else the schedule's.
+    spread = pred.get("spread_line") if pred.get("spread_line") is not None else g.get("spread_line")
+    total = pred.get("total_line") if pred.get("total_line") is not None else g.get("total_line")
     if spread is not None and spread == spread:  # NaN check
         out["book"] = _fmt_spread(home if spread > 0 else away, -abs(spread)) if spread else "PK"
         out["gap"] = abs(ours_margin - spread)
@@ -310,13 +315,14 @@ def matchup():
         cond = "auto"
     condition = auto_wx["condition"] if cond == "auto" and auto_wx else (cond if cond != "auto" else "Mild (41-79°F)")
     neutral = request.args.get("neutral") == "1" or bool(game and game.get("location") == "Neutral")
-    pred = sc.predict(season, home, away, condition, neutral)
+    pred = our.game(season, home, away, week=game["week"] if game else None, neutral=neutral)
     return render_template("matchup.html", season=season, seasons=seasons, home=home, away=away, game=game,
                            auto_wx=auto_wx, cond=cond, condition=condition, conditions=CONDITION_CHOICES,
                            pred=pred, rh=t.loc[home].to_dict(), ra=t.loc[away].to_dict(),
                            keys=sc.matchup_keys(season, home, away), n_teams=len(t), neutral=neutral,
                            week=ns.last_week(season), active="games", **_side_by_side(season, away, home),
                            lv=line_view(game or dict(home_team=home, away_team=away), pred),
+                           explain=our.explain(pred),
                            test=settings.MODEL_TEST,
                            injuries={x: injury_list(season, x, int(game["week"]) if game else None) for x in (away, home)})
 

@@ -24,11 +24,14 @@ Safety: every save writes a temp file, checks it, keeps a dated copy of the old 
 nfl-app-state/track_record_backups/, then swaps the new file in. A save never drops a saved game.
 If the file is damaged, missing while dated copies exist, or has lost games its newest copy has,
 the run stops, writes nothing, and logs why to nfl-app-state/track_record_problems.log (exit code 2).
+Only one run works at a time; a run that waits more than 10 minutes for another gives up, writes
+nothing and logs it (exit code 3), so the daily refresh never hangs.
 """
 import argparse
 import contextlib
 import fcntl
 import sys
+import time
 import datetime
 import hashlib
 import os
@@ -358,6 +361,10 @@ def main(argv=None):
         with _lock():
             saved = snapshot()
             graded = grade()
+    except TrackRecordBusy as e:
+        # Give up rather than hang the daily refresh. Nothing was read or written by this run.
+        _log_problem(f"{e}. This run gave up and wrote nothing; the next run will try again.")
+        return 3
     except TrackRecordDamaged as e:
         # Stop: don't overwrite it and don't start an empty record. refresh.sh carries on regardless.
         _log_problem(f"{e}. Nothing was written. Restore from {backup_dir()} after checking.")
@@ -366,12 +373,35 @@ def main(argv=None):
     return 0
 
 
+# How long a run waits for another run to finish before giving up. A run normally takes under a
+# minute, so waiting longer means the other run is stuck, and refresh.sh must not hang behind it.
+LOCK_TIMEOUT = 10 * 60   # seconds
+LOCK_POLL = 5            # seconds between tries
+
+
+class TrackRecordBusy(Exception):
+    """Another run held the lock for longer than LOCK_TIMEOUT."""
+
+
 @contextlib.contextmanager
-def _lock():
-    """One run at a time (the daily refresh and any extra scheduled run could overlap)."""
+def _lock(timeout=None, poll=None):
+    """One run at a time (the daily refresh and any extra scheduled run could overlap).
+
+    Waits up to LOCK_TIMEOUT for another run, then raises TrackRecordBusy. The lock is held by the
+    open file, so a run that crashes or is killed releases it straight away."""
+    timeout = LOCK_TIMEOUT if timeout is None else timeout
+    poll = LOCK_POLL if poll is None else poll
     os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
     with open(PATH + ".lock", "w") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise TrackRecordBusy(f"another run has held {PATH}.lock for over {timeout:.0f} seconds")
+                time.sleep(min(poll, max(0.0, deadline - time.monotonic())))
         try:
             yield
         finally:

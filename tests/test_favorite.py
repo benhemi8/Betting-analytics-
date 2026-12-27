@@ -77,3 +77,23 @@ def test_pages_vary_by_cookie(client):
     r = client.get("/")
     assert "Cookie" in r.headers.get("Vary", "")
     assert "private" in r.headers.get("Cache-Control", "")
+
+
+BAD_NEXT = ["/\t/evil.com", "/\n/evil.com", "/\r\n/x", "/\r/evil.com", "/ /evil.com", "/\x00/evil.com",
+            "/\x7f/evil.com", "\t//evil.com", "//evil.com", "/\\evil.com", "https://evil.com", "javascript:alert(1)"]
+
+
+def test_safe_next_refuses_whitespace_and_control_tricks():
+    _safe_next = webapp._safe_next
+    for bad in BAD_NEXT:
+        assert _safe_next(bad, "/") == "/", repr(bad)
+    assert _safe_next("/team/KC", "/") == "/team/KC"
+    assert _safe_next("/matchup?away=KC&home=SF", "/") == "/matchup?away=KC&home=SF"
+
+
+def test_favorite_post_never_redirects_offsite_or_errors():
+    c = webapp.app.test_client()
+    for bad in BAD_NEXT:
+        r = c.post("/favorite", data={"team": "KC", "next": bad})
+        assert r.status_code == 303, repr(bad)
+        assert r.headers["Location"] in ("/", "http://localhost/"), (bad, r.headers["Location"])

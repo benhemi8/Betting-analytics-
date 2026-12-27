@@ -2,6 +2,7 @@
 import functools
 import hashlib
 import os
+from urllib.parse import urlsplit
 
 import pandas as pd
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
@@ -107,10 +108,16 @@ def favorite_team():
 
 
 def _safe_next(target, fallback):
-    """Only same-site paths, so the form can't be used to send people elsewhere."""
-    if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
-        return target
-    return fallback
+    """Only same-site paths, so the form can't be used to send people elsewhere.
+
+    Browsers drop tabs and newlines from URLs ("/\t/evil.com" becomes "//evil.com"), and a newline can't go in a
+    header at all, so any control character or space is refused before the path is checked."""
+    if not target or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in target) or "\\" in target:
+        return fallback
+    parts = urlsplit(target)
+    if parts.scheme or parts.netloc or not parts.path.startswith("/") or parts.path.startswith("//"):
+        return fallback
+    return target
 
 
 @app.route("/favorite", methods=["POST"])

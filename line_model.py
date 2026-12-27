@@ -31,7 +31,6 @@ HALF_LIFE_DAYS = 150     # picked on 2020-2022 from 45 / 90 / 150 / 250
 SEASON_CARRY = 0.6       # picked on 2020-2022 from 0.3 / 0.6 / 0.85
 WINDOW_DAYS = 800        # look back about two seasons
 RIDGE_ALPHA = 4.0
-RESULT_SD = 13.0         # how far real margins land from our number, in points (2023-26 test)
 TEAM_FIX = {"OAK": "LV", "SD": "LAC", "STL": "LA"}
 
 
@@ -181,7 +180,7 @@ def predict(features, spread_line=None, total_line=None):
     margin = _apply(w["margin"], features)
     total = _apply(w["total"], features)
     out = dict(margin=margin, total=total,
-               home_win_prob=0.5 * (1 + math.erf(margin / (RESULT_SD * math.sqrt(2)))))
+               home_win_prob=0.5 * (1 + math.erf(margin / (w["margin_sd"] * math.sqrt(2)))))
     if spread_line is not None and pd.notna(spread_line):
         b = w["margin_blend"]
         out["spread_edge"] = margin - float(spread_line)

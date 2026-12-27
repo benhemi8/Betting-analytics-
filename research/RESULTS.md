@@ -35,8 +35,9 @@ second opinion and a way to explain a game, not as a source of picks.
 | 2 points | 474 | 47.0% | -$10.20 |
 | 4 points | 162 | 42.0% | -$19.90 |
 
-Bigger disagreements did worse, not better: when we strongly disagree with the market, the market
-usually knows something we don't (injuries beyond the QB, weather updates, news).
+Bigger disagreements were no better than a coin flip. The 42% at 4+ points is 70 of 164 bets
+(95% range about 35% to 51%, and at 5+ points it is back to 49%), too few to say the market knows
+something we don't. It is no reason to bet against the model either.
 Picking straight-up winners: model 64.1%, line favorite 67.8%. By season, the line was more
 accurate every year (2023, 2024, 2025, 2026).
 
@@ -73,9 +74,12 @@ noise, not an edge.
 - Injuries beyond the starting QB are not in the model yet. The weekly injury reports are now in
   `data/injuries.csv.gz`; adding them is the next test.
 - The QB flag uses the listed starter, which is known shortly before kickoff, not days ahead.
-- Half-life and season carry were picked on 2020-2022 using a garbage-time-filtered EPA. The app
-  version uses plain EPA because the app's data has no win probability column; on the test years
-  the difference was under 0.05 points of average miss.
+- Half-life (150 days) and season carry (0.6) were first picked on 2020-2022 with a
+  garbage-time-filtered EPA, which the app's data can't compute. `research/tune.py` reruns that grid
+  with the plain EPA the code uses now (`research/tuning.json`): 150 days / 0.85 and 250 / 0.6 come
+  out best on 2020-2022, and 150 / 0.6 is about 0.02 points behind them. We kept 150 / 0.6. The
+  test years are not used in tuning.
+- The spread used for home win chances (12.96 points) is measured on 2020-2022, not the test years.
 - The app only keeps 2025-2026 play-by-play, so early-season 2027 ratings will lean on one fewer
   season than the backtest did.
 

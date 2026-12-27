@@ -82,6 +82,8 @@ def main(pbp_dir):
         early = RidgeCV(alphas=alphas).fit(train[X], train[y])
         v = valid.copy(); v["pred"] = early.predict(v[X])
         res[f"{kind}_tuning_2020_22"] = summary(v, "pred", line, y)
+        if kind == "margin":   # spread of real margins around our number, for win chances (never test years)
+            weights["margin_sd"] = round(float((v[y] - v["pred"]).std()), 2)
         mdl = RidgeCV(alphas=alphas).fit(fit_on[X], fit_on[y])
         weights[kind] = dict(intercept=float(mdl.intercept_), coef={k: float(c) for k, c in zip(X, mdl.coef_)})
         tv = fit_on.copy(); tv["pred"] = mdl.predict(tv[X])

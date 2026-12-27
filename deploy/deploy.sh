@@ -3,6 +3,9 @@
 #   deploy.sh check     read-only: confirm the token works and the web app exists
 #   deploy.sh deploy    back up the live code, upload this commit, run deploy/release.sh there, check pages
 #   deploy.sh rollback  run deploy/rollback.sh there, check pages
+#   deploy.sh status    read-only: run deploy/status.sh there (state files, track record, visit totals)
+# With SEED_B64 and SEED_SHA256 set, deploy first puts that file at ~/nfl-app-state/track_record.csv,
+# but only if no file is there yet; an existing file with other contents stops the deploy.
 # Needs PA_TOKEN in the environment. It is only ever sent in a request header, never printed.
 set -euo pipefail
 ACTION=${1:-check}
@@ -20,6 +23,7 @@ POLL=${POLL_SECONDS:-20}
 H=/home/$PA_USER
 LIVE=$H/nfl-app
 NEXT=$H/nfl-app-next
+STATE=$H/nfl-app-state
 LOG=$H/nfl-app-release.log
 RID=${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}
 TMP=$(mktemp -d)
@@ -82,6 +86,31 @@ PY
     n=$((n + 1))
   done < "$TMP/files.txt"
   echo "Backed up $n live code files (kept as a workflow artifact)."
+}
+
+seed_track_record() {
+  # The track record is the only record of what we said before kickoff, so this never replaces a file.
+  [ -n "${SEED_B64:-}" ] || return 0
+  [ -n "${SEED_SHA256:-}" ] || { echo "::error::A track record seed needs its sha256"; exit 1; }
+  local target=$STATE/track_record.csv sha
+  printf '%s' "$SEED_B64" | base64 -d | gunzip > "$TMP/seed.csv"
+  sha=$(sha256sum "$TMP/seed.csv" | cut -d' ' -f1)
+  [ "$sha" = "$SEED_SHA256" ] || { echo "::error::The seed's sha256 is $sha, not $SEED_SHA256"; exit 1; }
+  if exists "$target"; then
+    api GET "files/path$target" > "$TMP/existing.csv"
+    sha=$(sha256sum "$TMP/existing.csv" | cut -d' ' -f1)
+    if [ "$sha" = "$SEED_SHA256" ]; then
+      echo "$target is already there with sha256 $sha; left as it is."
+      return 0
+    fi
+    echo "::error::$target already exists (sha256 $sha, $(wc -l < "$TMP/existing.csv") lines). Not overwritten; nothing was released."
+    exit 1
+  fi
+  api POST "files/path$target" -F "content=@$TMP/seed.csv" >/dev/null
+  api GET "files/path$target" > "$TMP/check.csv"
+  sha=$(sha256sum "$TMP/check.csv" | cut -d' ' -f1)
+  [ "$sha" = "$SEED_SHA256" ] || { echo "::error::Uploaded $target but it reads back with sha256 $sha"; exit 1; }
+  echo "Put the track record seed at $target ($(wc -l < "$TMP/check.csv") lines, sha256 $sha)."
 }
 
 upload_code() {
@@ -157,6 +186,7 @@ case "$ACTION" in
       echo "::error::$NEXT already exists on PythonAnywhere (left from an earlier run). Move it away first."
       exit 1
     fi
+    seed_track_record
     backup_live_code
     upload_code
     run_on_pythonanywhere "$NEXT/deploy/release.sh" "RELEASE OK" "RELEASE FAILED"
@@ -170,6 +200,11 @@ case "$ACTION" in
     run_on_pythonanywhere "$H/nfl-app-backups/rollback.sh" "ROLLBACK OK" "ROLLBACK FAILED"
     reload_site
     check_pages
+    ;;
+  status)
+    check_access
+    exists "$LIVE/deploy/status.sh" || { echo "::error::The live site has no deploy/status.sh yet"; exit 1; }
+    run_on_pythonanywhere "$LIVE/deploy/status.sh" "STATUS OK" "STATUS FAILED"
     ;;
   *)
     echo "Unknown action: $ACTION" >&2; exit 2 ;;

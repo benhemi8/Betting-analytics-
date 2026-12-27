@@ -1,0 +1,20 @@
+#!/bin/bash
+# Runs ON PythonAnywhere, started by `deploy/deploy.sh status` as a temporary scheduled task.
+# Read-only report: what is in ~/nfl-app-state, the track record so far and recent visit totals.
+# It never runs track_record.py in its saving mode and never changes the state files.
+set -uo pipefail
+RID=${RELEASE_ID:-manual}
+H=/home/benjimeier
+STATE=$H/nfl-app-state
+PY=python3.13
+
+echo "Status $RID started $(date -u)"
+cd "$H/nfl-app" || { echo "STATUS FAILED $RID: $H/nfl-app is missing"; exit 1; }
+echo "-- $STATE"
+ls -la "$STATE" 2>&1
+[ -f "$STATE/track_record.csv" ] && sha256sum "$STATE/track_record.csv"
+echo "-- track record summary"
+$PY track_record.py --summary 2>&1 || echo "(track record summary failed)"
+echo "-- visits, last 2 days"
+$PY visits.py --days 2 2>&1 || echo "(visit summary failed)"
+echo "STATUS OK $RID $(date -u)"

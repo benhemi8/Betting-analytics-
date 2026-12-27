@@ -64,4 +64,9 @@ touch "$WSGI"
 echo "Swapped in and reloaded at $(date -u). The old site is in $PREV"
 sleep 20
 curl -s -o /dev/null -m 180 -w "Warmed home page: HTTP %{http_code} in %{time_total}s\n" "$SITE_URL/" || echo "Warm-up request failed"
+# Read-only: the release never runs the track record itself (the daily refresh does), so saved rows
+# for games under way can't change here.
+if [ -f "$LIVE/track_record.py" ]; then
+  (cd "$LIVE" && $PY track_record.py --summary) || echo "Track record summary failed"
+fi
 echo "RELEASE OK $RID $(date -u)"

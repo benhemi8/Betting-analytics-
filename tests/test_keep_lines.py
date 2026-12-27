@@ -83,3 +83,19 @@ def test_newer_saved_line_beats_older_snapshot(dirs):
 def test_no_saved_lines_at_all(dirs):
     r = u.keep_known_lines(_source(total_line=44.0), now=NOW).iloc[0]
     assert r["total_line"] == 44.0 and r["total_seen_utc"] == NOW and pd.isna(r["spread_line"])
+
+
+def test_repeated_rows_never_show_a_game_twice(dirs):
+    data, snaps = dirs
+    row = dict(game_id="2026_17_KC_LAC", spread_line=-7.5, away_spread_odds=-110, home_spread_odds=-110,
+               total_line=45.5, over_odds=-110, under_odds=-110, away_moneyline=-439, home_moneyline=343,
+               seen_utc="2026-12-27T16:03:29Z")
+    pd.DataFrame([row, row]).to_csv(snaps / "s.csv", index=False)  # same game listed twice
+    pd.DataFrame([row]).to_csv(snaps / "t.csv", index=False)       # and again in another snapshot
+    _save_history(data, spread_line=-7.5, away_spread_odds=-110, home_spread_odds=-110,
+                  spread_seen_utc="2026-12-27T16:03:29Z")
+    assert u._known_lines()["game_id"].tolist() == ["2026_17_KC_LAC"]
+    g = u.keep_known_lines(_source(), now=NOW)
+    assert len(g) == 1
+    r = g.iloc[0]
+    assert r["spread_line"] == -7.5 and r["total_line"] == 45.5 and r["home_moneyline"] == 343

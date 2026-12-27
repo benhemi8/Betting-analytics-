@@ -96,28 +96,57 @@ def fetch(season):
     print(f"  saved {len(df):,} plays through week {int(df['week'].max())} -> {out}")
 
 
+SCHEDULE_TYPES = ["REG", "WC", "DIV", "CON", "SB"]  # regular season plus playoff games once they're set
+SCHEDULE_MIN_ROWS = 5000  # the real games file has every game since 1999 (7,500+ rows)
+
+
+def download_games():
+    """The nflverse games file (scores, kickoff times, betting lines) as a DataFrame.
+
+    Raises if the download fails or the file looks wrong, so a caller never writes a bad file.
+    """
+    resp = requests.get(SCHEDULE_URL, timeout=120)
+    resp.raise_for_status()
+    g = pd.read_csv(io.BytesIO(resp.content))
+    missing = {"game_id", "season", "game_type", "home_score", "spread_line"} - set(g.columns)
+    if missing or len(g) < SCHEDULE_MIN_ROWS or g["game_id"].duplicated().any():
+        raise ValueError(f"games file looks wrong: {len(g)} rows, missing {sorted(missing)}")
+    return g
+
+
+def _write_atomic(df, name, **kw):
+    """Write data/<name> in one step (temp file, then rename), so a reader never sees half a file."""
+    path = os.path.join(DATA_DIR, name)
+    tmp = path + ".tmp"
+    df.to_csv(tmp, index=False, **kw)
+    os.replace(tmp, path)
+
+
+def write_schedule_files(g, seasons):
+    """Save schedule.csv and lines_history.csv.gz from a downloaded games file. Known lines are kept.
+
+    Returns the schedule rows written.
+    """
+    g = keep_known_lines(g)
+    sched = g[g["season"].isin(seasons) & g["game_type"].isin(SCHEDULE_TYPES)][SCHEDULE_KEEP + LINE_SEEN]
+    lines = g[g["game_type"].isin(SCHEDULE_TYPES)][[c for c in LINES_KEEP + LINE_SEEN if c in g.columns]]
+    _write_atomic(sched, "schedule.csv")
+    _write_atomic(lines, "lines_history.csv.gz", compression="gzip")
+    print(f"  saved {len(sched)} games; closing lines for {lines['spread_line'].notna().sum():,} games "
+          f"since {lines['season'].min()}")
+    return sched
+
+
 def fetch_schedule(seasons):
     """Season schedule plus typical weather per stadium and month (from every past game's game-day reading)."""
     print("Downloading schedule...")
-    resp = requests.get(SCHEDULE_URL, timeout=120)
-    resp.raise_for_status()
-    g = keep_known_lines(pd.read_csv(io.BytesIO(resp.content)))
-    # Regular season plus playoff games (Wild Card, Divisional, Conference, Super Bowl) once they're set.
-    sched = g[g["season"].isin(seasons) & g["game_type"].isin(["REG", "WC", "DIV", "CON", "SB"])][SCHEDULE_KEEP + LINE_SEEN]
-    sched.to_csv(os.path.join(DATA_DIR, "schedule.csv"), index=False)
-    print(f"  saved {len(sched)} games")
-
+    g = download_games()
+    sched = write_schedule_files(g, seasons)
     past = g.dropna(subset=["temp"]).copy()
     past["month"] = pd.to_datetime(past["gameday"]).dt.month
     climate = past.groupby(["stadium_id", "month"]).agg(
         temp=("temp", "median"), wind=("wind", "median"), games=("game_id", "size")).reset_index()
-    climate.to_csv(os.path.join(DATA_DIR, "stadium_climate.csv"), index=False)
-
-    # Every game since 1999 with its closing line, for model building and back-testing.
-    lines = g[g["game_type"].isin(["REG", "WC", "DIV", "CON", "SB"])][[c for c in LINES_KEEP + LINE_SEEN
-                                                                         if c in g.columns]]
-    lines.to_csv(os.path.join(DATA_DIR, "lines_history.csv.gz"), index=False, compression="gzip")
-    print(f"  saved closing lines for {lines['spread_line'].notna().sum():,} games since {lines['season'].min()}")
+    _write_atomic(climate, "stadium_climate.csv")
     return sched
 
 
@@ -334,6 +363,13 @@ def _has_all_columns(path):
 
 def main(argv):
     os.makedirs(DATA_DIR, exist_ok=True)
+    import fcntl
+    with open(os.path.join(DATA_DIR, ".refresh.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # quick_refresh.py waits while this runs, and the other way round
+        _main(argv)
+
+
+def _main(argv):
     if argv:
         seasons = [int(s) for s in argv]
     else:

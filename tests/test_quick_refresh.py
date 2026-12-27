@@ -1,0 +1,116 @@
+"""Light game-day refresh of scores and lines. Run: pytest"""
+import datetime
+import json
+import os
+
+import pandas as pd
+import pytest
+
+import quick_refresh as q
+import schedule as sc
+import update_data as u
+
+ET = q.EASTERN
+GAME = "2026_16_SF_KC"
+
+
+def _games(home_score=None, spread=-1.5):
+    cols = sorted(set(u.SCHEDULE_KEEP + u.LINES_KEEP))
+    filler = pd.DataFrame({c: [None] * 5000 for c in cols})
+    filler["game_id"] = [f"2000_01_X{i}" for i in range(5000)]
+    filler["season"], filler["game_type"] = 2000, "REG"
+    row = {c: None for c in cols}
+    row.update(game_id=GAME, season=2026, game_type="REG", week=16, gameday="2026-12-27", gametime="16:25",
+               home_team="KC", away_team="SF", home_score=home_score, away_score=20 if home_score else None,
+               spread_line=spread, away_spread_odds=-110, home_spread_odds=-110, total_line=47.5,
+               over_odds=-110, under_odds=-110)
+    return pd.concat([filler, pd.DataFrame([row])], ignore_index=True)
+
+
+@pytest.fixture
+def data(tmp_path, monkeypatch):
+    d = tmp_path / "data"
+    d.mkdir()
+    (d / "pbp_2026.csv.gz").write_bytes(b"")  # marks 2026 as a season on disk
+    (d / "status.json").write_text(json.dumps({"updated_utc": "2026-12-27T10:00:00Z", "seasons": {}}))
+    (d / "track_record.csv").write_text("game_id\nkeep-me\n")
+    monkeypatch.setattr(u, "DATA_DIR", str(d))
+    monkeypatch.setattr(u, "SNAPSHOT_DIR", str(tmp_path / "no-snapshots"))
+    monkeypatch.setattr(u, "download_games", lambda: _games())
+    u.write_schedule_files(_games(), [2026])  # what the morning refresh saved
+    return d
+
+
+def at(h, m=0, day=27):
+    return datetime.datetime(2026, 12, day, h, m, tzinfo=ET)
+
+
+def _sched(d):
+    s = pd.read_csv(d / "schedule.csv")
+    return s[s["game_id"] == GAME].iloc[0]
+
+
+def test_game_window():
+    g = [dict(gameday="2026-12-27", gametime="16:25")]
+    assert not sc.in_game_window(g, at(15, 54))
+    assert sc.in_game_window(g, at(15, 55)) and sc.in_game_window(g, at(21, 25))
+    assert not sc.in_game_window(g, at(21, 26))
+
+
+def test_outside_game_time_does_nothing(data, monkeypatch):
+    def boom():
+        raise AssertionError("should not download")
+    monkeypatch.setattr(u, "download_games", boom)
+    assert q.run_once(now=at(9)) == "outside game time"
+
+
+def test_new_score_is_saved_and_stamped(data, monkeypatch):
+    monkeypatch.setattr(u, "download_games", lambda: _games(home_score=27))
+    assert q.run_once(now=at(19, 30)) == "updated"
+    assert _sched(data)["home_score"] == 27
+    assert json.loads((data / "status.json").read_text())["scores_updated_utc"] == "2026-12-28T00:30:00Z"
+    assert json.loads((data / "status.json").read_text())["updated_utc"] == "2026-12-27T10:00:00Z"
+    assert (data / "track_record.csv").read_text() == "game_id\nkeep-me\n"  # never touched
+
+
+def test_nothing_new_rewrites_nothing(data):
+    before = os.path.getmtime(data / "schedule.csv"), os.path.getmtime(data / "lines_history.csv.gz")
+    assert q.run_once(now=at(17)) == "unchanged"
+    assert (os.path.getmtime(data / "schedule.csv"), os.path.getmtime(data / "lines_history.csv.gz")) == before
+
+
+def test_failed_download_changes_nothing(data, monkeypatch):
+    before = (data / "schedule.csv").read_bytes(), (data / "lines_history.csv.gz").read_bytes()
+
+    def down():
+        raise ConnectionError("offline")
+    monkeypatch.setattr(u, "download_games", down)
+    assert q.run_once(now=at(17)).startswith("download failed")
+    assert ((data / "schedule.csv").read_bytes(), (data / "lines_history.csv.gz").read_bytes()) == before
+
+
+def test_bad_file_is_refused(monkeypatch):
+    class R:
+        status_code, content = 200, b"game_id,season\n1,2026\n"
+
+        def raise_for_status(self):
+            pass
+    monkeypatch.setattr(u.requests, "get", lambda url, timeout: R())
+    with pytest.raises(ValueError):
+        u.download_games()
+
+
+def test_blanked_line_is_kept(data, monkeypatch):
+    monkeypatch.setattr(u, "download_games", lambda: _games(home_score=27, spread=None))
+    assert q.run_once(now=at(19, 30)) == "updated"
+    r = _sched(data)
+    assert r["home_score"] == 27 and r["spread_line"] == -1.5  # score updated, known line kept
+
+
+def test_games_page_reloads_itself_only_during_games(monkeypatch):
+    import app as appmod
+    client = appmod.app.test_client()
+    monkeypatch.setattr(sc, "in_game_window", lambda games, now=None: True)
+    assert 'http-equiv="refresh"' in client.get("/").get_data(as_text=True)
+    monkeypatch.setattr(sc, "in_game_window", lambda games, now=None: False)
+    assert 'http-equiv="refresh"' not in client.get("/").get_data(as_text=True)

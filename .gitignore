@@ -10,3 +10,5 @@ venv/
 .vscode/
 data/track_record.csv
 data/visits.sqlite3*
+data/.refresh.lock
+data/*.tmp

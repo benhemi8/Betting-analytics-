@@ -94,6 +94,17 @@ WSGI file, which makes PythonAnywhere reload the site. It runs as a daily task o
 `bash /home/benjimeier/nfl-app/refresh.sh`. Its output is in the task's log file on that tab.
 If you rename the web app, update the `WSGI=` line at the top of `refresh.sh`.
 
+### Game-day score refresh
+`python quick_refresh.py` re-downloads only the scores-and-lines file, so finals show within minutes
+instead of the next morning. It does nothing outside game time (30 minutes before a kickoff to 5 hours
+after), rewrites files only when something changed, keeps any line the source has blanked, and never
+touches the track record or play-by-play. A failed download changes nothing. Pages pick up the new
+files by themselves, and This week reloads itself every 5 minutes while games are on. It shares a lock
+with the daily refresh, so the two never write at once.
+- Always-on task (best): `python3.13 /home/benjimeier/nfl-app/quick_refresh.py --loop` (checks every 10 minutes).
+  Restart it after a release so it runs the new code.
+- Or a scheduled task set to Hourly: `python3.13 /home/benjimeier/nfl-app/quick_refresh.py`.
+
 ### Live track record
 After the data download, `refresh.sh` runs `python track_record.py`. It saves our spread, total and
 the book's line for every game that hasn't kicked off yet to `nfl-app-state/track_record.csv` beside

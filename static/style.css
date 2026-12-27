@@ -962,3 +962,18 @@ section.block { margin-top: 48px; }
   .rec-table tr.rnote td { display: block; }
 }
 .res { white-space: nowrap; }
+
+/* Yards allowed by position */
+.pos-lead { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+.pos-lead h2 { margin: 0 0 4px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); font-size: 1.15rem; }
+.pos-table { max-width: 920px; }
+.pos-table th:first-child, .pos-table td:first-child { width: 18%; }
+.pos-table td:first-child a { text-decoration: none; font-weight: 600; white-space: nowrap; }
+.pos-table tfoot td { border-top: 1.5px solid var(--ink); color: var(--pencil); }
+.pos-team { max-width: 640px; }
+.pos-team th:first-child, .pos-team td:first-child { width: 34%; }
+@media (max-width: 760px) {
+  .pos-lead { grid-template-columns: 1fr; }
+  .pos-lead > div + div { margin-top: 22px; }
+  .pos-table th:first-child, .pos-table td:first-child { width: 34%; }
+}

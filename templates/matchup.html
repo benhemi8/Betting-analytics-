@@ -98,6 +98,28 @@
   </div>
   <p class="hint" style="margin-top:16px">{{ away }} is better in {{ edges.a }} of {{ rows|length }} key stats, {{ home }} in {{ edges.b }}.{% for g in h2h %} They met in week {{ g.week }}: {{ away }} {{ g.pf|int }}, {{ home }} {{ g.pa|int }}.{% endfor %}</p>
 
+  {% if pos_mu %}
+  <div class="sit-mu pos-mu">
+    <h2>By position</h2>
+    <p class="hint">Yards each defense gives up per game to running backs, wide receivers and tight ends, this regular season. Rank 1 allows the least.</p>
+    <div class="sit-mu-grid">
+    {% for m in pos_mu %}
+      <div>
+        <h3>When {{ m.off }} has the ball</h3>
+        <table class="compact sit-table">
+          <thead><tr><th>Against</th><th class="num">{{ m.deff }} allows</th><th class="num">League</th><th class="num">Rank</th><th class="num">TDs</th></tr></thead>
+          <tbody>
+          {% for r in m.rows %}
+            <tr><td><a href="{{ url_for('positions_page', season=season, group=r.group) }}">{{ r.label }}</a></td><td class="num"><b>{{ '%.1f'|format(r.yards) }}</b></td><td class="num">{{ '%.1f'|format(r.league_yards) }}</td><td class="num"><span class="rank {{ rank_cls(r.yards_rank) }}">{{ r.yards_rank }}</span></td><td class="num">{{ '%.2f'|format(r.tds) }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endfor %}
+    </div>
+    <p class="hint">Every defense is on the <a href="{{ url_for('positions_page', season=season) }}">Vs position</a> page.</p>
+  </div>
+  {% endif %}
   {% if sit_mu %}
   {% macro epa(v) %}{% if v|round(2) == 0 %}0.00{% else %}{{ '{:+.2f}'.format(v)|replace('-', '−') }}{% endif %}{% endmacro %}
   <div class="sit-mu">

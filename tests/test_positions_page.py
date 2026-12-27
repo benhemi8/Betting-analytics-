@@ -85,3 +85,17 @@ def test_footnote_matches_the_touchdown_rule(client, fake):
     html = client.get("/positions").data.decode()
     assert "A touchdown counts for the player who scored it." not in html
     assert "can be missed" in html
+
+
+def test_matchup_shows_each_offense_against_the_other_defense(client, fake):
+    html = client.get("/matchup?away=KC&home=DEN").data.decode()
+    block = html.split(">By position<")[1].split("Every defense is on")[0]
+    assert "When KC has the ball" in block and "DEN allows" in block
+    assert "When DEN has the ball" in block and "KC allows" in block
+    assert block.count("Running backs") == 2 and block.count("Tight ends") == 2
+
+
+def test_matchup_without_position_data_leaves_it_out(client, monkeypatch):
+    monkeypatch.setattr(abp, "allowed", lambda season: pd.DataFrame())
+    r = client.get("/matchup?away=KC&home=DEN")
+    assert r.status_code == 200 and ">By position<" not in r.data.decode()

@@ -129,6 +129,54 @@ def usual_qbs(games):
     return w.rename(columns={"h": "h_qbchg", "a": "a_qbchg"})
 
 
+# Home teams with a retractable roof. nflverse leaves the roof blank until the game is played; the
+# app treats these as closed (venues.RETRACTABLE), and so does the model.
+RETRACTABLE_HOME = {"ARI", "ATL", "DAL", "HOU", "IND"}
+
+
+def _mtime(path):
+    return os.path.getmtime(path) if os.path.exists(path) else 0
+
+
+@functools.lru_cache(maxsize=2)
+def _forecasts(_stamp):
+    path = os.path.join(HERE, "data", "forecast.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path) as f:
+        return json.load(f)
+
+
+def forecasts():
+    return _forecasts(_mtime(os.path.join(HERE, "data", "forecast.json")))
+
+
+def _blank(v):
+    return v is None or (isinstance(v, float) and math.isnan(v)) or (isinstance(v, str) and not v.strip())
+
+
+def game_conditions(row):
+    """Roof, temperature and wind to score a game with.
+
+    Played games use what nflverse recorded (that is what the backtest used). For games not played
+    yet, nflverse leaves these blank, so: a blank roof at a retractable-roof home stadium counts as
+    closed, and blank temperature or wind come from the forecast in data/forecast.json when there
+    is one. Anything still blank falls back to the defaults in game_features (55F, 8 mph).
+    """
+    roof, temp, wind = row.get("roof"), row.get("temp"), row.get("wind")
+    unplayed = _blank(row.get("result")) and _blank(row.get("home_score"))
+    if _blank(roof) and row.get("location") != "Neutral" and \
+            TEAM_FIX.get(row.get("home_team"), row.get("home_team")) in RETRACTABLE_HOME:
+        roof = "closed"
+    if unplayed and (_blank(temp) or _blank(wind)):
+        fc = forecasts().get(row.get("game_id")) or {}
+        if _blank(temp) and fc.get("temp") is not None:
+            temp = float(fc["temp"])
+        if _blank(wind) and fc.get("wind") is not None:
+            wind = float(fc["wind"])
+    return str(roof), temp, wind
+
+
 def game_features(row, r):
     """Feature dict for one game row (lines_history columns plus h_qbchg / a_qbchg) and ratings r."""
     h, a = TEAM_FIX.get(row["home_team"], row["home_team"]), TEAM_FIX.get(row["away_team"], row["away_team"])
@@ -139,10 +187,8 @@ def game_features(row, r):
         f[f"m_{m}"] = (ho + ad) - (ao + hd)       # expected edge of home over away
         f[f"t_{m}"] = ho + ad + ao + hd           # both offenses vs both defenses
         f[f"ic_{m}"] = ic
-    roof = str(row.get("roof"))
+    roof, temp, wind = game_conditions(row)
     dome = int(roof in ("dome", "closed"))
-    wind = row.get("wind")
-    temp = row.get("temp")
     f["neutral"] = int(row.get("location") == "Neutral")
     hr, ar = row.get("home_rest"), row.get("away_rest")
     f["rest_diff"] = float(np.clip((hr if pd.notna(hr) else 7) - (ar if pd.notna(ar) else 7), -7, 7))

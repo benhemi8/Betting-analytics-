@@ -12,6 +12,7 @@ import our_numbers as our
 import schedule as sc
 import settings
 import situations as sit
+import track_record as tr
 import visits
 
 app = Flask(__name__)
@@ -386,6 +387,114 @@ def games():
                            done=[c for c in cards if c["done"]], flagged=[c for c in left if c["key_out"]],
                            reports_out=any(r is not None for r in reports.values()),
                            missing=_missing_files(), test=settings.MODEL_TEST, **common)
+
+
+EASTERN = tr.EASTERN
+
+
+def _et(iso):
+    """'Sun Dec 27, 4:05 PM' in Eastern time from a saved UTC timestamp."""
+    t = pd.to_datetime(iso, utc=True, errors="coerce")
+    if pd.isna(t):
+        return None
+    t = t.tz_convert(EASTERN)
+    return t.strftime("%a %b %-d, %-I:%M %p")
+
+
+def _first_results(d, now):
+    """When the first graded games should show: the 10:00 UTC refresh after the earliest saved game ends."""
+    ko = pd.to_datetime(d["kickoff_utc"], utc=True, errors="coerce").dropna()
+    if ko.empty:
+        return None
+    first = ko.min()
+    done = first + pd.Timedelta(hours=4)  # a game is over well within 4 hours of kickoff
+    run = done.normalize() + pd.Timedelta(hours=10)
+    if run < done:
+        run += pd.Timedelta(days=1)
+    return dict(kickoff=_et(first), run=run.tz_convert(EASTERN), passed=run < now)
+
+
+def _coin_range(n):
+    """The middle 95% of win rates a coin flip lands on over n graded games, in percent."""
+    if not n:
+        return None
+    half = 196 * (0.25 / n) ** 0.5
+    return max(0, round(50 - half)), min(100, round(50 + half))
+
+
+def _record_row(r, old_spread, old_total):
+    home, away = r["home"], r["away"]
+    def spread(v):
+        if v is None or v != v:
+            return None
+        v = round(float(v), 1)
+        return _fmt_spread(home if v > 0 else away, -abs(v)) if v else "PK"
+    num = lambda v: None if v is None or v != v else float(v)
+    return dict(game_id=r["game_id"], week=int(r["week"]), home=home, away=away, kickoff=_et(r["kickoff_utc"]),
+                saved=_et(r["saved_utc"]), book=spread(r["spread_line"]), ours=spread(r["our_margin"]),
+                total=num(r["total_line"]), our_total=None if num(r["our_total"]) is None else round(num(r["our_total"]), 1),
+                spread_result=r["spread_result"] if isinstance(r["spread_result"], str) else None,
+                total_result=r["total_result"] if isinstance(r["total_result"], str) else None,
+                graded=pd.notna(r["final_margin"]), no_spread_side=not isinstance(r["spread_pick"], str),
+                no_total_side=not isinstance(r["total_pick"], str),
+                final=None if pd.isna(r["final_margin"]) else (int(r["final_margin"]), int(r["final_total"])),
+                old_spread=bool(old_spread), old_total=bool(old_total),
+                notes=_rounding_notes(r))
+
+
+def _rounding_notes(r):
+    """A note where our number shows the same as the line but was saved on one side of it.
+
+    The side is set from the unrounded number, so a game can show 'LV -2.5' twice and still have one."""
+    notes = []
+    for kind, ours, line, pick, up in (("spread", "our_margin", "spread_line", "spread_pick", "home"),
+                                       ("total", "our_total", "total_line", "total_pick", "over")):
+        o, l, p = r[ours], r[line], r[pick]
+        if isinstance(p, str) and pd.notna(o) and pd.notna(l) and round(float(o), 1) == round(float(l), 1):
+            notes.append(f"Our {kind} was just {'over' if p == up else 'under'} the line before rounding.")
+    return notes
+
+
+RECORD_NEEDS = {"game_id", "week", "kickoff_utc", "saved_utc", "home", "away"}
+
+
+def _read_record():
+    """The live file as (frame, rows, old-line rows, summary). Raises if the file is damaged."""
+    if os.path.exists(tr.PATH):
+        missing = RECORD_NEEDS - set(pd.read_csv(tr.PATH, nrows=0).columns)
+        if missing:
+            raise ValueError(f"track record file lacks {sorted(missing)}")
+    d = tr.load()
+    rows, old_rows = [], []
+    if len(d):
+        d = d.sort_values(["kickoff_utc", "game_id"], na_position="last")
+        old_s, old_t = tr.stale_line(d, "spread"), tr.stale_line(d, "total")
+        for i, r in d.iterrows():
+            row = _record_row(r, old_s[i], old_t[i])
+            (old_rows if row["old_spread"] or row["old_total"] else rows).append(row)
+    return d, rows, old_rows, (tr.summary(d) if len(d) else None)
+
+
+@app.route("/record")
+def record():
+    season, seasons = pick_season()
+    now = pd.Timestamp.now(tz="UTC")
+    try:
+        d, rows, old_rows, summ = _read_record()
+    except Exception:  # a damaged or half-written file: say so rather than fail the page
+        app.logger.exception("track record file can't be read")
+        return render_template("record.html", season=season, seasons=seasons, active="record", read_error=True,
+                               test=settings.MODEL_TEST, saved=0, graded=0, weeks={}, old_rows=[], summ=None,
+                               first=None, coin={})
+    graded = max(summ["spread"]["graded"], summ["total"]["graded"]) if summ else 0
+    weeks = {}
+    for r in rows:
+        weeks.setdefault(r["week"], []).append(r)
+    return render_template("record.html", season=season, seasons=seasons, active="record", summ=summ,
+                           weeks=weeks, old_rows=old_rows, saved=len(d), graded=graded,
+                           first=_first_results(d, now) if len(d) else None, test=settings.MODEL_TEST,
+                           coin={k: _coin_range((summ[k]["wins"] + summ[k]["losses"]) if summ else 0)
+                                 for k in ("spread", "total")})
 
 
 @app.route("/upcoming")

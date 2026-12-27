@@ -276,7 +276,7 @@
       {% if not r.plays %}
         <tr class="few"><td>{{ r.bucket }}</td><td class="num">0</td><td class="num" colspan="3">No plays</td><td class="wide" colspan="3"></td></tr>
       {% else %}
-        <tr class="{{ 'few' if r.plays < sit_few }}"><td>{{ r.bucket }}</td><td class="num">{{ r.plays|int }}</td><td class="num"><b>{{ epa(r.epa) }}</b></td><td class="num">{{ epa(r.league_epa) }}</td><td class="num"><span class="rank {{ rank_cls(r.rank) }}">{{ r.rank|int }}</span></td><td class="num wide">{{ pct(r.success) }}</td><td class="num wide">{{ pct(r.conv) }}</td><td class="num wide">{{ pct(r.pass_rate) }}</td></tr>
+        <tr class="{{ 'few' if r.plays < sit_few }}"><td>{{ r.bucket }}</td><td class="num">{{ r.plays|int }}</td><td class="num"><b>{{ epa(r.epa) }}</b></td><td class="num">{{ epa(r.league_epa) }}</td><td class="num">{% if r.plays < sit_few %}-{% else %}<span class="rank {{ rank_cls(r.rank) }}">{{ r.rank|int }}</span>{% endif %}</td><td class="num wide">{{ pct(r.success) }}</td><td class="num wide">{{ pct(r.conv) }}</td><td class="num wide">{{ pct(r.pass_rate) }}</td></tr>
       {% endif %}
       {% endfor %}
       </tbody>
@@ -284,7 +284,7 @@
     {% endfor %}
   </div>
   {% endfor %}
-  <p class="small muted sit-foot">Rank is out of 32 by EPA per play, where 1 is best (on defense, the fewest points allowed). Grey rows rest on fewer than {{ sit_few }} plays, so treat them lightly. Score is always from {{ abbr }}'s side, on defense too.</p>
+  <p class="small muted sit-foot">Rank is out of 32 by EPA per play, where 1 is best (on defense, the least EPA allowed). Grey rows rest on fewer than {{ sit_few }} plays, so treat them lightly and they get no rank. Score is always from {{ abbr }}'s side, on defense too.</p>
   <p class="small muted sit-foot">Garbage time is left out: plays where the team with the ball had less than a {{ '{:.0%}'.format(sit_cut) }} or more than a {{ '{:.0%}'.format(1 - sit_cut) }} chance to win.{% if sit_garbage is not none %} That's {{ '{:.0%}'.format(sit_garbage) }} of {{ abbr }}'s offensive plays this season.{% endif %} Runs and passes only, regular season.</p>
 </section>
 {% else %}

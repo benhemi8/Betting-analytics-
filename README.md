@@ -95,7 +95,8 @@ the app folder (on PythonAnywhere `/home/benjimeier/nfl-app-state/`, so releases
 replace it), and grades
 saved games once they're final. A row keeps updating until 10 minutes before kickoff and is never changed after that.
 A game that started before it was saved is skipped, not backfilled. `python track_record.py --summary`
-prints the record. **Never delete this file**: it's the only proof of what we said before kickoff,
+prints the record. Games saved on a line the source last showed more than 24 hours earlier are
+graded but counted apart from the record. **Never delete this file**: it's the only proof of what we said before kickoff,
 and it can't be rebuilt. `NFL_APP_STATE` overrides the folder (same as the visit counter) and
 `TRACK_RECORD_PATH` the file. If an older `data/track_record.csv` exists and the state file doesn't,
 the first run copies it over.

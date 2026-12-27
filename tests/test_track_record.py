@@ -140,3 +140,29 @@ def test_stops_saving_ten_minutes_before_kickoff(env):
     env["margin"]["g1"] = 9.0
     tr.snapshot(now=at(17, 51), pbp=pd.DataFrame(), games=games())   # 9 minutes before: frozen
     assert tr.load().set_index("game_id").loc["g1", "our_margin"] == 5.0
+
+
+def test_line_seen_time_is_saved_and_old_lines_are_kept_out_of_the_record(env):
+    g = games()
+    g["spread_seen_utc"] = ["2026-12-27T09:55:00Z", "2026-12-25T10:00:00Z"]   # g2's spread is 2 days old
+    g["total_seen_utc"] = ["2026-12-27T09:55:00Z", "2026-12-27T09:55:00Z"]
+    tr.snapshot(now=at(10), pbp=pd.DataFrame(), games=g)
+    d = tr.load().set_index("game_id")
+    assert d.loc["g2", "spread_seen_utc"] == "2026-12-25T10:00:00Z"
+    tr.grade(now=at(23), games=games({"g1": (7.0, 50.0), "g2": (-7.0, 50.0)}))
+    s = tr.summary()
+    assert s["spread"]["graded"] == 1 and s["spread_on_old_lines"] == 1    # g2 graded, but not in the record
+    assert s["total"]["graded"] == 2 and s["total_on_old_lines"] == 0
+    assert tr.load().set_index("game_id").loc["g2", "spread_result"] == "win"  # still graded, never hidden
+
+
+def test_works_without_seen_times_and_with_old_files(env, tmp_path):
+    # lines without seen columns (before the line-keeping change) and a file saved before the columns existed
+    pd.DataFrame([dict(game_id="g1", season=2026, week=16, kickoff_utc="2026-12-27T18:00:00Z",
+                       saved_utc="2026-12-27T09:00:00Z", spread_line=3.0, our_margin=5.0, spread_pick="home")]
+                 ).to_csv(tr.PATH, index=False)
+    tr.snapshot(now=at(10), pbp=pd.DataFrame(), games=games())
+    d = tr.load()
+    assert list(d.columns) == tr.COLUMNS and d["spread_seen_utc"].isna().all()
+    tr.grade(now=at(23), games=games({"g1": (7.0, 50.0)}))
+    assert tr.summary()["spread"]["wins"] == 1

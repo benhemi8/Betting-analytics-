@@ -4,6 +4,9 @@
 #   deploy.sh deploy    back up the live code, upload this commit, run deploy/release.sh there, check pages
 #   deploy.sh rollback  run deploy/rollback.sh there, check pages
 #   deploy.sh status    read-only: run deploy/status.sh there (state files, track record, visit totals)
+#   deploy.sh domain-status  read-only: web apps on the account, DNS and HTTPS for the custom domain
+#   deploy.sh domain-setup   add NEW_DOMAIN as a second web app serving the same code; never changes
+#                            or deletes an existing web app
 # With SEED_B64 and SEED_SHA256 set, deploy first puts that file at ~/nfl-app-state/track_record.csv,
 # but only if no file is there yet; an existing file with other contents stops the deploy.
 # Needs PA_TOKEN in the environment. It is only ever sent in a request header, never printed.
@@ -24,6 +27,8 @@ H=/home/$PA_USER
 LIVE=$H/nfl-app
 NEXT=$H/nfl-app-next
 STATE=$H/nfl-app-state
+NEW_DOMAIN=${NEW_DOMAIN:-www.lineworka.com}
+APEX=${NEW_DOMAIN#www.}
 LOG=$H/nfl-app-release.log
 RID=${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}
 TMP=$(mktemp -d)
@@ -115,6 +120,103 @@ seed_track_record() {
   echo "Put the track record seed at $target ($(wc -l < "$TMP/check.csv") lines, sha256 $sha)."
 }
 
+dns() {  # dns TYPE NAME: short answer, or "none"
+  local out
+  out=$(dig +short "$1" "$2" 2>/dev/null | tr '\n' ' ')
+  echo "${out:-none}"
+}
+
+domain_status() {
+  # Read-only. Prints only non-secret settings of each web app (no password-protection fields).
+  api GET webapps/ > "$TMP/webapps.json"
+  python3 - "$TMP/webapps.json" > "$TMP/apps.txt" <<'PY'
+import json, sys
+for w in json.load(open(sys.argv[1])):
+    keep = {k: w.get(k) for k in ("id", "domain_name", "python_version", "source_directory", "working_directory",
+                                  "virtualenv_path", "force_https", "expiry")}
+    print(w.get("id"), w["domain_name"], json.dumps(keep), sep="\t")
+PY
+  echo "Web apps on the account: $(wc -l < "$TMP/apps.txt")"
+  local id dom conf
+  while IFS=$'\t' read -r id dom conf; do
+    echo "- $conf"
+    echo "  webapp-$id.pythonanywhere.com resolves to: $(dns A "webapp-$id.pythonanywhere.com")"
+    if api GET "webapps/$dom/ssl/" > "$TMP/ssl.json" 2>/dev/null; then
+      python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("  HTTPS:", {k: d.get(k) for k in ("cert_type", "not_after", "domains", "issuer_name")})' "$TMP/ssl.json" || true
+    else
+      echo "  HTTPS: no certificate info"
+    fi
+    if api GET "webapps/$dom/static_files/" > "$TMP/static.json" 2>/dev/null; then
+      python3 -c 'import json,sys; print("  static files:", [(m["url"], m["path"]) for m in json.load(open(sys.argv[1]))])' "$TMP/static.json" || true
+    fi
+  done < "$TMP/apps.txt"
+  echo "DNS: NS $APEX: $(dns NS "$APEX")"
+  echo "DNS: A $APEX: $(dns A "$APEX")  AAAA: $(dns AAAA "$APEX")  CNAME: $(dns CNAME "$APEX")"
+  echo "DNS: CNAME $NEW_DOMAIN: $(dns CNAME "$NEW_DOMAIN")  A: $(dns A "$NEW_DOMAIN")"
+  local u
+  for u in "https://$NEW_DOMAIN/" "https://$APEX/" "http://$APEX/"; do
+    echo "$u -> $(curl -s -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' "$u" 2>/dev/null || echo 'no answer')"
+  done
+}
+
+domain_setup() {
+  # Additive only: creates the NEW_DOMAIN web app if it doesn't exist, points it at the live code, and
+  # leaves every existing web app (including nflapp-benjimeier) exactly as it is.
+  local new_wsgi=/var/www/${NEW_DOMAIN//./_}_wsgi.py old_wsgi=/var/www/${DOMAIN//./_}_wsgi.py code id ip
+  api GET webapps/ > "$TMP/webapps.json"
+  if python3 -c 'import json,sys; sys.exit(0 if any(w["domain_name"] == sys.argv[2] for w in json.load(open(sys.argv[1]))) else 1)' "$TMP/webapps.json" "$NEW_DOMAIN"; then
+    echo "Web app $NEW_DOMAIN already exists; checking its settings."
+  else
+    # The API has spelled Python versions both ways ("python313" and "3.13"); a refused create makes nothing.
+    local pv
+    for pv in python313 3.13; do
+      code=$(curl -sS -o "$TMP/create.json" -w '%{http_code}' -X POST -H "$AUTH" \
+        -d "domain_name=$NEW_DOMAIN" -d "python_version=$pv" "$API/webapps/") || code=000
+      [[ $code =~ ^2 ]] && break
+      echo "Create with python_version=$pv answered HTTP $code: $(head -c 400 "$TMP/create.json")"
+    done
+    if [[ ! $code =~ ^2 ]]; then
+      echo "::error::PythonAnywhere would not create $NEW_DOMAIN. Nothing was changed on the account."
+      exit 1
+    fi
+    echo "Created web app $NEW_DOMAIN."
+  fi
+  # Same code, Python and folders as the live web app.
+  api PATCH "webapps/$NEW_DOMAIN/" -d "source_directory=$LIVE" -d "working_directory=$H/" >/dev/null
+  api GET "files/path$old_wsgi" > "$TMP/old_wsgi.py"
+  grep -q "$LIVE" "$TMP/old_wsgi.py" || { echo "::error::$old_wsgi doesn't load $LIVE; stopping"; exit 1; }
+  if api GET "files/path$new_wsgi" > "$TMP/new_wsgi.py" 2>/dev/null && cmp -s "$TMP/old_wsgi.py" "$TMP/new_wsgi.py"; then
+    echo "$new_wsgi already matches the live app's WSGI file."
+  else
+    api POST "files/path$new_wsgi" -F "content=@$TMP/old_wsgi.py" >/dev/null
+    echo "Wrote $new_wsgi as a copy of $old_wsgi."
+  fi
+  api GET "webapps/$NEW_DOMAIN/static_files/" > "$TMP/static.json"
+  if python3 -c 'import json,sys; sys.exit(0 if any(m["url"] == "/static/" for m in json.load(open(sys.argv[1]))) else 1)' "$TMP/static.json"; then
+    echo "Static files mapping /static/ already set."
+  else
+    api POST "webapps/$NEW_DOMAIN/static_files/" -d "url=/static/" -d "path=$LIVE/static" >/dev/null
+    echo "Mapped /static/ to $LIVE/static."
+  fi
+  api POST "webapps/$NEW_DOMAIN/reload/" >/dev/null && echo "Reloaded $NEW_DOMAIN."
+  api GET "webapps/$NEW_DOMAIN/" > "$TMP/new.json"
+  id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$TMP/new.json")
+  echo "Settings: $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print({k: d.get(k) for k in ("id", "domain_name", "python_version", "source_directory", "working_directory", "force_https")})' "$TMP/new.json")"
+  echo "CNAME target for $NEW_DOMAIN: webapp-$id.pythonanywhere.com"
+  # Prove it serves the app before any DNS exists, by sending the new host name straight to PythonAnywhere.
+  ip=$(dig +short A "webapp-$id.pythonanywhere.com" 2>/dev/null | head -1) || ip=""
+  [ -n "$ip" ] || { echo "::warning::webapp-$id.pythonanywhere.com doesn't resolve yet; skipped the direct check"; return 0; }
+  sleep 15
+  local u
+  for u in / /record /static/style.css; do
+    echo "http://$NEW_DOMAIN$u via $ip -> $(curl -s -o /dev/null -m 120 --resolve "$NEW_DOMAIN:80:$ip" -w '%{http_code}' "http://$NEW_DOMAIN$u")"
+  done
+  curl -s -m 120 --resolve "$NEW_DOMAIN:80:$ip" "http://$NEW_DOMAIN/" | grep -o '<title>[^<]*' | head -1
+  # Shows whether PythonAnywhere answers HTTPS for the new name yet (decides Cloudflare's SSL mode).
+  echo "https://$NEW_DOMAIN/ via $ip, certificate not checked -> $(curl -s -k -o /dev/null -m 60 --resolve "$NEW_DOMAIN:443:$ip" -w '%{http_code}' "https://$NEW_DOMAIN/")"
+  echo "Certificate PythonAnywhere offers for $NEW_DOMAIN: $(echo | timeout 20 openssl s_client -connect "$ip:443" -servername "$NEW_DOMAIN" 2>/dev/null | openssl x509 -noout -subject 2>/dev/null || echo none)"
+}
+
 upload_code() {
   # Everything tracked in git except data and dev-only folders.
   local n=0 f
@@ -155,6 +257,11 @@ reload_site() {
     echo "Reloaded the web app through the API."
   else
     echo "::warning::The API reload failed; the reload done on PythonAnywhere still applies."
+  fi
+  # The custom domain's web app serves the same code, so it reloads too (when it exists).
+  if api GET webapps/ > "$TMP/apps_now.json" 2>/dev/null && grep -q "\"$NEW_DOMAIN\"" "$TMP/apps_now.json"; then
+    api POST "webapps/$NEW_DOMAIN/reload/" >/dev/null && echo "Reloaded $NEW_DOMAIN through the API." \
+      || echo "::warning::The API reload of $NEW_DOMAIN failed; the WSGI touch on PythonAnywhere still applies."
   fi
 }
 
@@ -202,6 +309,14 @@ case "$ACTION" in
     run_on_pythonanywhere "$H/nfl-app-backups/rollback.sh" "ROLLBACK OK" "ROLLBACK FAILED"
     reload_site
     check_pages
+    ;;
+  domain-status)
+    check_access
+    domain_status
+    ;;
+  domain-setup)
+    check_access
+    domain_setup
     ;;
   status)
     check_access

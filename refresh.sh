@@ -13,6 +13,10 @@ $PY update_data.py || exit 1
 # folder (../nfl-app-state/track_record.csv) so releases and rollbacks can't replace it.
 $PY track_record.py || echo "Track record step failed"
 touch "$WSGI"  # touching the WSGI file makes PythonAnywhere reload the web app
+# Any other web app serving this code (the custom domain) reloads too.
+for f in /var/www/*_wsgi.py; do
+  if [ "$f" != "$WSGI" ] && grep -q "/home/benjimeier/nfl-app" "$f" 2>/dev/null; then touch "$f"; echo "Also reloaded $(basename "$f")"; fi
+done
 echo "Refreshed and reloaded at $(date -u)"
 # Load the home page once so the model's numbers are computed now, not for the first visitor.
 sleep 20

@@ -61,6 +61,10 @@ fi
 SWAPPED=1
 echo "$PREV" > "$BK/LATEST"
 touch "$WSGI"
+# Any other web app serving this code (the custom domain) reloads too.
+for f in /var/www/*_wsgi.py; do
+  if [ "$f" != "$WSGI" ] && grep -q "/home/benjimeier/nfl-app" "$f" 2>/dev/null; then touch "$f"; echo "Also reloaded $(basename "$f")"; fi
+done
 echo "Swapped in and reloaded at $(date -u). The old site is in $PREV"
 sleep 20
 curl -s -o /dev/null -m 180 -w "Warmed home page: HTTP %{http_code} in %{time_total}s\n" "$SITE_URL/" || echo "Warm-up request failed"

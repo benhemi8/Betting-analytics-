@@ -846,3 +846,15 @@ section.block { margin-top: 48px; }
 .number > * { min-width: 0; }
 .inj .why { white-space: normal; text-align: right; }
 @media (max-width: 760px) { .inj li { grid-template-columns: 88px 30px minmax(0, 1fr) minmax(0, 40%); } }
+
+/* Injury rows: names only break between words. On phones the injury moves under the name,
+   so the name gets the full width instead of sharing it with long notes. */
+.inj li > span:nth-child(3) { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.inj li { grid-template-columns: 92px 34px minmax(0, 1fr) minmax(0, max-content); }
+.inj .why { max-width: 18ch; }
+@media (max-width: 760px) {
+  .inj li { grid-template-columns: 6.8em 2.2em minmax(0, 1fr); gap: 0 8px; }
+  .inj .why { grid-column: 3; max-width: none; margin-left: 0; text-align: left; font-size: 0.82rem; }
+  .inj .why:empty { display: none; }
+}
+.inj .role { white-space: nowrap; }

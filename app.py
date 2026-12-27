@@ -199,29 +199,29 @@ def _fmt_spread(team, line):
 def line_view(g, pred):
     """The book's spread and total next to ours.
 
-    Our numbers come from the predicted score as shown (whole points), so the score, our line and the
-    gap to the book always agree on the page. We show no "side" to bet: in testing the model did not beat
-    the closing line (see settings.MODEL_TEST).
+    Our spread and total are the model's numbers to one decimal (what the tested record graded), and
+    the difference is worked out from those same shown numbers, so the table always adds up. The score
+    is the same prediction rounded to whole points. We show no "side" to bet: in testing the model did
+    not beat the closing line (see settings.MODEL_TEST).
     """
     if not pred:
         return None
-    # Score from our margin (home minus away) and total, rounded to whole points.
-    hp = int(round((pred["total"] + pred["margin"]) / 2))
-    ap = int(round((pred["total"] - pred["margin"]) / 2))
+    margin = round(pred["margin"], 1)  # home minus away
+    our_total = round(pred["total"], 1)
     home, away = g["home_team"], g["away_team"]
-    ours_margin = hp - ap  # home minus away
-    out = dict(home_pts=hp, away_pts=ap, p_home=pred["p_home"],
-               ours=_fmt_spread(home if ours_margin > 0 else away, -abs(ours_margin)) if ours_margin else "Even",
-               our_total=hp + ap, book=None, total=None, gap=None, tgap=None)
+    out = dict(home_pts=int(round((pred["total"] + pred["margin"]) / 2)),
+               away_pts=int(round((pred["total"] - pred["margin"]) / 2)), p_home=pred["p_home"],
+               ours=_fmt_spread(home if margin > 0 else away, -abs(margin)) if margin else "Even",
+               our_total=our_total, book=None, total=None, gap=None, tgap=None)
     # The book's line the model was graded against (lines_history), else the schedule's.
     spread = pred.get("spread_line") if pred.get("spread_line") is not None else g.get("spread_line")
     total = pred.get("total_line") if pred.get("total_line") is not None else g.get("total_line")
     if spread is not None and spread == spread:  # NaN check
         out["book"] = _fmt_spread(home if spread > 0 else away, -abs(spread)) if spread else "PK"
-        out["gap"] = abs(ours_margin - spread)
+        out["gap"] = round(abs(margin - spread), 1)
     if total is not None and total == total:
         out["total"] = total
-        out["tgap"] = abs(out["our_total"] - total)
+        out["tgap"] = round(abs(our_total - total), 1)
     return out
 
 

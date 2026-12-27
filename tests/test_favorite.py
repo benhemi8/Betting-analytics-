@@ -80,7 +80,8 @@ def test_pages_vary_by_cookie(client):
 
 
 BAD_NEXT = ["/\t/evil.com", "/\n/evil.com", "/\r\n/x", "/\r/evil.com", "/ /evil.com", "/\x00/evil.com",
-            "/\x7f/evil.com", "\t//evil.com", "//evil.com", "/\\evil.com", "https://evil.com", "javascript:alert(1)"]
+            "/\x7f/evil.com", "\t//evil.com", "//evil.com", "/\\evil.com", "https://evil.com", "javascript:alert(1)",
+            "///evil.com", "////evil.com", "/\\/evil.com"]
 
 
 def test_safe_next_refuses_whitespace_and_control_tricks():

@@ -112,7 +112,8 @@ def _safe_next(target, fallback):
 
     Browsers drop tabs and newlines from URLs ("/\t/evil.com" becomes "//evil.com"), and a newline can't go in a
     header at all, so any control character or space is refused before the path is checked."""
-    if not target or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in target) or "\\" in target:
+    if (not target or not target.startswith("/") or target.startswith("//") or "\\" in target
+            or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in target)):
         return fallback
     parts = urlsplit(target)
     if parts.scheme or parts.netloc or not parts.path.startswith("/") or parts.path.startswith("//"):

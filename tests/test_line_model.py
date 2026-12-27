@@ -1,4 +1,6 @@
 """Quick checks for the spread/total model. Run: python -m pytest tests"""
+import math
+
 import pandas as pd
 
 import line_model as lm
@@ -51,3 +53,26 @@ def test_qb_change_flag():
     g.loc[g.game_id == "g8a", "home_qb_name"] = "backup"
     q = lm.usual_qbs(g)
     assert q.loc["g8a", "h_qbchg"] == 1 and q.loc["g7a", "h_qbchg"] == 0
+
+
+def test_upcoming_retractable_roof_counts_as_closed():
+    row = dict(game_id="x", home_team="DAL", away_team="JAX", location="Home", roof=float("nan"),
+               temp=float("nan"), wind=float("nan"), result=float("nan"))
+    assert lm.game_conditions(row)[0] == "closed"
+    # a neutral-site game is not the home team's stadium
+    assert lm.game_conditions({**row, "location": "Neutral"})[0] != "closed"
+    # a played game keeps what was recorded
+    assert lm.game_conditions({**row, "roof": "open", "result": 3.0})[0] == "open"
+
+
+def test_upcoming_game_uses_forecast(monkeypatch):
+    monkeypatch.setattr(lm, "forecasts", lambda: {"g1": {"temp": 25, "wind": 20}})
+    row = dict(game_id="g1", home_team="KC", away_team="SF", location="Home", roof="outdoors",
+               temp=float("nan"), wind=float("nan"), result=float("nan"))
+    assert lm.game_conditions(row)[1:] == (25.0, 20.0)
+    # played games are never changed by a forecast
+    played = {**row, "result": 7.0, "temp": 40.0, "wind": 5.0}
+    assert lm.game_conditions(played)[1:] == (40.0, 5.0)
+    # no forecast: blanks stay blank and game_features falls back to its defaults
+    _, temp, wind = lm.game_conditions({**row, "game_id": "other"})
+    assert math.isnan(temp) and math.isnan(wind)

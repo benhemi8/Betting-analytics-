@@ -75,7 +75,8 @@ def helpers():
 
     return dict(fmt=fmt, TEAMS=ns.TEAMS, rank_cls=rank_cls, initials=initials, team_color=team_color,
                 COND_ICONS=COND_ICONS, kickoff=sc.kickoff_label, week_label=sc.week_label,
-                week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND, fav=favorite_team())
+                week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND, fav=favorite_team(),
+                SITE_URL=settings.SITE_URL, DESCRIPTION=settings.DESCRIPTION)
 
 
 # Weather conditions are shown as words; the old emoji icons read as decoration.
@@ -141,6 +142,12 @@ def _vary_on_cookie(resp):
         if "Cache-Control" not in resp.headers:
             resp.headers["Cache-Control"] = "private, max-age=0"
     return resp
+
+
+@app.route("/favicon.ico")
+def favicon():
+    """Browsers ask for /favicon.ico on their own, whatever the page links to."""
+    return app.send_static_file("favicon.ico")
 
 
 @app.route("/teams")

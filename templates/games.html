@@ -15,7 +15,7 @@
       {%- for abbr, r in [(g.away_team, c.away), (g.home_team, c.home)] -%}
       {% if not loop.first %}<span class="at">at</span>{% endif %}<span class="chip" style="background: {{ team_color(abbr) }}"></span><span class="tm">{{ abbr }}</span>
       {%- if scored %}<span class="rec final">{{ (g.away_score if loop.first else g.home_score)|int }}</span>{% elif r %}<span class="rec">{{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}</span>{% endif %}
-      {%- endfor %}</a></td>
+      {%- endfor %}<span class="go" aria-hidden="true">›</span></a></td>
     {% if lv %}
     <td class="num split" data-k="Spread, book">{{ lv.book or '' }}</td>
     <td class="num ours" data-k="Ours">{{ lv.ours }}</td>
@@ -30,6 +30,7 @@
 {% block content %}
 <div class="head">
   <div>
+    <p class="what">{{ DESCRIPTION }}</p>
     <h1>{{ week_label(week) if week else season ~ ' season' }}</h1>
     {% if left %}
     <p class="lede"><b>{{ left|length }} game{{ 's' if left|length != 1 }} left.</b>

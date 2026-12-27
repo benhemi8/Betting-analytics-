@@ -993,3 +993,12 @@ section.block { margin-top: 48px; }
 .fav-head h2 { margin: 0; font-size: 1.2rem; }
 .fav-head form { display: flex; align-items: baseline; gap: 12px; margin: 0; font-size: 0.9rem; }
 .fav-head .fav-btn { padding: 3px 10px; font-size: 0.85rem; }
+
+/* Game rows: the whole row opens the matchup, and a small arrow says so. */
+.slate tbody tr:not(.dayrow) { position: relative; }
+.slate .game a::after { content: ""; position: absolute; inset: 0; }
+.slate tbody tr:not(.dayrow):hover { background: var(--paper); cursor: pointer; }
+.slate .game a:focus-visible { outline: none; }
+.slate tbody tr:not(.dayrow):has(.game a:focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
+.slate .go { color: var(--pencil); margin-left: 10px; font-weight: 400; }
+.what { margin: 0 0 6px; font-size: 1.02rem; font-weight: 600; color: var(--ink); max-width: 60ch; }

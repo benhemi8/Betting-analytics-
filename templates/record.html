@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Track record · {{ BRAND }}{% endblock %}
+{% macro result(r, kind) %}
+  {%- set res = r[kind ~ '_result'] -%}
+  {%- if not r.graded -%}<span class="res wait">Pending</span>
+  {%- elif res -%}<span class="res {{ res }}">{{ res|capitalize }}</span>
+  {%- elif (kind == 'spread' and not r.book) or (kind == 'total' and r.total is none) -%}<span class="res wait">No line</span>
+  {%- else -%}<span class="res wait">No side</span>{%- endif -%}
+{% endmacro %}
+{% macro games_table(groups) %}
+<table class="slate rec-table">
+  <thead>
+    <tr><th rowspan="2">Kickoff</th><th rowspan="2">Game</th><th class="grp split" colspan="3">Spread</th><th class="grp split" colspan="3">Total</th><th class="split" rowspan="2">Saved</th></tr>
+    <tr><th class="num split">Book</th><th class="num">Ours</th><th class="num">Result</th><th class="num split">Book</th><th class="num">Ours</th><th class="num">Result</th></tr>
+  </thead>
+  {% for label, rows in groups %}
+  <tbody>
+    {% if label %}<tr class="dayrow"><th colspan="9">{{ label }}</th></tr>{% endif %}
+    {% for r in rows %}
+    <tr class="{{ 'done' if r.graded }}">
+      <td class="t">{{ r.kickoff }}</td>
+      <td class="game"><a href="{{ url_for('matchup', home=r.home, away=r.away, season=season) }}">
+        <span class="chip" style="background: {{ team_color(r.away) }}"></span><span class="tm">{{ r.away }}</span>{% if r.final %}<span class="rec final">{{ ((r.final[1] - r.final[0]) / 2)|int }}</span>{% endif %}<span class="at">at</span><span class="chip" style="background: {{ team_color(r.home) }}"></span><span class="tm">{{ r.home }}</span>{% if r.final %}<span class="rec final">{{ ((r.final[1] + r.final[0]) / 2)|int }}</span>{% endif %}</a></td>
+      <td class="num split" data-k="Spread, book">{{ r.book or 'No line yet' }}</td>
+      <td class="num ours" data-k="Ours">{{ r.ours or 'Even' }}</td>
+      <td class="num" data-k="Result">{{ result(r, 'spread') }}</td>
+      <td class="num split" data-k="Total, book">{{ '%g'|format(r.total) if r.total is not none else 'No line yet' }}</td>
+      <td class="num ours" data-k="Ours">{{ r.our_total if r.our_total is not none else '-' }}</td>
+      <td class="num" data-k="Result">{{ result(r, 'total') }}</td>
+      <td class="split saved" data-k="Saved">{{ r.saved }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  {% endfor %}
+</table>
+{% endmacro %}
+{% macro tally(t, kind, label) %}
+  {% set n = t.wins + t.losses %}
+  <div class="tally">
+    <h3>{{ label }}</h3>
+    <p class="wlp{{ ' none' if not t.graded }}"><b>{{ t.wins }}-{{ t.losses }}-{{ t.pushes }}</b><span>wins, losses, pushes</span></p>
+    <dl>
+      <div><dt>Win rate</dt><dd>{{ '%.1f%%'|format(t.win_pct) if t.win_pct is not none else '-' }}</dd></div>
+      <div><dt>Needed to break even</dt><dd>{{ test.break_even }}%</dd></div>
+      {% if t.our_avg_miss is not none %}<div><dt>Average miss, ours</dt><dd>{{ t.our_avg_miss }} pts</dd></div>
+      <div><dt>Average miss, book</dt><dd>{{ t.line_avg_miss }} pts</dd></div>{% endif %}
+    </dl>
+    {% if n %}
+    {% set lo, hi = coin[kind] %}
+    <div class="odds-line" aria-hidden="true">
+      <span class="band" style="left: {{ lo }}%; width: {{ hi - lo }}%"></span>
+      <span class="be" style="left: {{ test.break_even }}%"></span>
+      <span class="dot" style="left: {{ t.win_pct }}%"></span>
+    </div>
+    <div class="odds-ends"><span>0%</span><span>50%</span><span>100%</span></div>
+    <p class="noise">Over {{ n }} game{{ 's' if n != 1 }}, a coin flip lands between {{ lo }}% and {{ hi }}% most of the time (the shaded band). {% if lo <= test.break_even <= hi %}This record can't yet tell skill from luck.{% endif %}</p>
+    {% endif %}
+  </div>
+{% endmacro %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Track record</h1>
+    <p class="lede">Before each kickoff we save the book's line and our number, and after the game we grade them. Once a game starts its saved numbers never change. A win means the final score landed on the same side of the book's line as our number.</p>
+  </div>
+</div>
+
+<section class="section rec-live">
+  <h2>Live record</h2>
+  {% if not saved %}
+  <p class="notice">No games have been saved yet. The daily refresh saves every upcoming game's line and our number, so the first ones appear here after its next run.</p>
+  {% else %}
+  {% if not graded %}
+  <p class="notice rec-empty"><b>No games graded yet.</b> {{ saved }} game{{ 's are' if saved != 1 else ' is' }} saved. The first game kicks off {{ first.kickoff }} ET. Games are graded in the next morning's refresh, {% if first.passed %}so the first results show after the next one runs.{% else %}so the first results should be here by {{ first.run.strftime('%A, %B %-d at %-I %p') }} ET.{% endif %}</p>
+  {% endif %}
+  <div class="tallies">
+    {{ tally(summ.spread, 'spread', 'Spreads') }}
+    {{ tally(summ.total, 'total', 'Totals') }}
+  </div>
+  {% endif %}
+</section>
+
+<section class="section rec-test">
+  <h2>The test, before going live</h2>
+  <p>On {{ "{:,}".format(test.games) }} past games ({{ test.seasons }}), against the lines of the time, our spread side won <b>{{ test.spread_win }}%</b> and our total side <b>{{ test.total_win }}%</b>. Both are below the {{ test.break_even }}% needed to break even, which is why this site doesn't make picks. The live record above is a separate count of games saved before kickoff from now on, and it starts from zero.</p>
+</section>
+
+{% if weeks %}
+<section class="section">
+  <h2>Saved games</h2>
+  <p class="hint rec-hint">Times are Eastern. Saved is when we last took the numbers before kickoff. "No side" means our number matched the line exactly. Games further out are saved again each morning until 10 minutes before kickoff, so their numbers can still change.</p>
+  {% set items = weeks|dictsort %}
+  {{ games_table([(week_label(items[0][0]), items[0][1])]) }}
+  {% for w, rows in items[1:] %}
+  <details class="rec-week">
+    <summary>{{ week_label(w) }}, {{ rows|length }} game{{ 's' if rows|length != 1 }} saved{% set g = rows|selectattr('graded')|list|length %}{% if g %}, {{ g }} graded{% endif %}</summary>
+    {{ games_table([(None, rows)]) }}
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if saved %}
+<section class="section">
+  <h2>Saved on old lines</h2>
+  {% if old_rows %}
+  <p class="hint rec-hint">The book's line for these games hadn't been updated for more than a day when we saved it, so it may not have been the real line at kickoff. They're graded but kept out of the live record. Spreads <span class="nw">{{ summ.spread_on_old_lines.wins }}-{{ summ.spread_on_old_lines.losses }}-{{ summ.spread_on_old_lines.pushes }}</span>, totals <span class="nw">{{ summ.total_on_old_lines.wins }}-{{ summ.total_on_old_lines.losses }}-{{ summ.total_on_old_lines.pushes }}</span>.</p>
+  {{ games_table([(None, old_rows)]) }}
+  {% else %}
+  <p class="hint rec-hint">None so far. A game goes here, outside the live record, when the book's line we saved hadn't been updated for more than a day.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

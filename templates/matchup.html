@@ -16,7 +16,7 @@
 </div>
 <p class="when">
   {% if game %}{{ kickoff(game)|replace(' · ', ' at ') }}, {{ game.stadium }}{% if neutral %} (neutral site){% endif %}.{% else %}Not on the {{ season }} schedule, so this is a what-if{% if neutral %} at a neutral site{% endif %}.{% endif %}
-  {% if auto_wx %}Forecast {{ auto_wx.label|lower|replace('°f', '°F') }}.{% endif %}
+  {% if auto_wx %}{% if '°' in auto_wx.label %}Forecast {{ auto_wx.label|lower|replace('°f', '°F') }}.{% else %}{{ auto_wx.label[0]|upper }}{{ auto_wx.label[1:] }}.{% endif %}{% endif %}
 </p>
 <details class="change">
   <summary>Change teams</summary>
@@ -41,7 +41,7 @@
       <tbody>
         <tr><td>Spread</td><td class="{{ 'none' if not lv.book }}">{{ lv.book or 'None' }}</td><td class="ours">{{ lv.ours }}</td><td class="diff">{{ '%g'|format(lv.gap) ~ ' pt' ~ ('' if lv.gap == 1 else 's') if lv.gap is not none else '' }}</td></tr>
         <tr><td>Total</td><td class="{{ 'none' if lv.total is none }}">{{ '%g'|format(lv.total) if lv.total is not none else 'None' }}</td><td class="ours">{{ lv.our_total }}</td><td class="diff">{{ '%g'|format(lv.tgap) ~ ' pt' ~ ('' if lv.tgap == 1 else 's') if lv.tgap is not none else '' }}</td></tr>
-        <tr><td>Score, rounded</td><td></td><td class="ours">{{ away }} {{ lv.away_pts }}, {{ home }} {{ lv.home_pts }}</td><td></td></tr>
+        <tr><td>Score <small>rounded</small></td><td></td><td class="ours" colspan="2">{{ away }} {{ lv.away_pts }}, {{ home }} {{ lv.home_pts }}</td></tr>
       </tbody>
     </table>
     {% set ph = (100 * lv.p_home)|round|int %}

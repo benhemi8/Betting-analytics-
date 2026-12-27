@@ -834,3 +834,15 @@ section.block { margin-top: 48px; }
   .inj .st { width: auto; }
   .inj .why { font-size: 0.82rem; }
 }
+@media (max-width: 760px) {
+  table.book { table-layout: fixed; }
+  .book th, .book td { padding: 10px 6px; white-space: normal; }
+  .book th:first-child, .book td:first-child { width: 24%; padding-left: 10px; }
+  .book td { font-size: 1.1rem; overflow-wrap: anywhere; }
+  .book td:first-child { font-size: 0.9rem; }
+  .book td.diff { font-size: 0.85rem; }
+  .book th { font-size: 0.78rem; }
+}
+.number > * { min-width: 0; }
+.inj .why { white-space: normal; text-align: right; }
+@media (max-width: 760px) { .inj li { grid-template-columns: 88px 30px minmax(0, 1fr) minmax(0, 40%); } }

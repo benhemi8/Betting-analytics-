@@ -1,4 +1,4 @@
-/* Line Sheet look: a printed betting sheet marked with a highlighter.
+/* The line sheet look: a printed betting sheet marked with a highlighter.
    Tokens are documented in the design direction doc; the old variable names are kept so every page picks them up. */
 :root {
   --paper: #e9ebe4;
@@ -555,7 +555,7 @@ footer { display: grid; gap: 8px; }
 @media (max-width: 640px) { .game-card .mini-stats { display: none; } }
 
 /* =====================================================================
-   Line Sheet overrides (Dec 2026 redesign). Flat paper, ink rules,
+   Line sheet overrides (Dec 2026 redesign). Flat paper, ink rules,
    one condensed family, yellow only for the highlighter.
    ===================================================================== */
 body { background: var(--paper); font-variant-numeric: tabular-nums; line-height: 1.5; }

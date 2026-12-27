@@ -103,6 +103,13 @@ and it can't be rebuilt. `NFL_APP_STATE` overrides the folder (same as the visit
 `TRACK_RECORD_PATH` the file. If an older `data/track_record.csv` exists and the state file doesn't,
 the first run copies it over.
 
+Saving is safe: each save writes a temp file, checks it, keeps a dated copy of the old file in
+`nfl-app-state/track_record_backups/`, then swaps the new one in. A save never drops a saved game.
+If the file is damaged, missing while dated copies exist, or has lost games that its newest copy
+has, the run writes nothing, exits with code 2 and logs why in `nfl-app-state/track_record_problems.log`.
+The rest of the daily refresh carries on. To recover, check the newest file in `track_record_backups/`
+and copy it back as `track_record.csv`.
+
 ## Visit counter (private)
 The site keeps running totals of page views per day (Eastern), by page and by where visitors came from, in
 `~/nfl-app-state/visits.sqlite3`, next to the app folder rather than in it. It stores no IP addresses, cookies,

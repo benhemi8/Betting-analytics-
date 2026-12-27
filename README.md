@@ -38,6 +38,8 @@ python app.py
 ```
 Then open http://127.0.0.1:5000
 
+Run the tests with `python -m pytest` (it only collects `tests/`; `research/` holds scripts, not tests).
+
 ## Update the data (weekly during the season)
 ```
 python update_data.py
@@ -100,6 +102,20 @@ graded but counted apart from the record. **Never delete this file**: it's the o
 and it can't be rebuilt. `NFL_APP_STATE` overrides the folder (same as the visit counter) and
 `TRACK_RECORD_PATH` the file. If an older `data/track_record.csv` exists and the state file doesn't,
 the first run copies it over.
+
+## Visit counter (private)
+The site keeps running totals of page views per day (Eastern), by page and by where visitors came from, in
+`~/nfl-app-state/visits.sqlite3`, next to the app folder rather than in it. It stores no IP addresses, cookies,
+user agents or full referring links, uses no outside service, and shows nothing on the site. Crawlers, link previews and our own release checks aren't counted.
+Read it in a PythonAnywhere console:
+```
+cd ~/nfl-app && python3.13 visits.py            # last 7 days; --days 30, or --json for reports
+```
+"Entries" are views that didn't come from one of our own pages, so they're roughly visits. To see exactly what a
+TikTok post brings in, link to it as `https://nflapp-benjimeier.pythonanywhere.com/?utm_source=tiktok`; visits
+from TikTok without the tag still show as `tiktok` when the app passes the referring site along.
+Because the file is outside `~/nfl-app`, releases and rollbacks never move or reset it. Sources are limited to a
+known list (tiktok, instagram, google, ...) plus `direct`, `internal` and `other`.
 
 ## How the numbers work
 - **Weaknesses** are categories where the team ranks in the bottom third of the league

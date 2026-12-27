@@ -9,3 +9,4 @@ venv/
 .idea/
 .vscode/
 data/track_record.csv
+data/visits.sqlite3*

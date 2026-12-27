@@ -1,4 +1,4 @@
-"""Linework - Flask app (PythonAnywhere-ready)."""
+"""Linework Analytics - Flask app (PythonAnywhere-ready)."""
 import functools
 import hashlib
 import os

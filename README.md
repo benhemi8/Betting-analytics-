@@ -1,6 +1,6 @@
-# Linework
+# Linework Analytics
 
-Linework is a Flask web app that shows, for every NFL team: weaknesses and strengths (league ranks),
+Linework Analytics is a Flask web app that shows, for every NFL team: weaknesses and strengths (league ranks),
 top performers, offensive stats, touchdowns this season, and performance by weather.
 
 Data comes from nflverse play-by-play (free, updated during the season). The app reads the

@@ -7,13 +7,14 @@ import allowed_by_position as a
 import update_data as u
 
 
-def _play(defteam, game, kind, player, yards, complete=1, td=0, down=1, play_type=None, sack=0):
+def _play(defteam, game, kind, player, yards, complete=1, td=0, down=1, play_type=None, sack=0, scorer=None):
     rec = kind == "pass"
-    return dict(game_id=game, defteam=defteam, play_type=play_type or kind, down=down, sack=sack,
+    scorer = scorer or (player if td else None)
+    return dict(game_id=game, defteam=defteam, posteam="OPP", touchdown=int(bool(td)), td_team="OPP" if td else None, play_type=play_type or kind, down=down, sack=sack,
                 pass_attempt=int(rec), complete_pass=complete if rec else 0, rush=int(not rec),
                 receiver_player_id=player if rec else None, rusher_player_id=None if rec else player,
                 receiving_yards=yards if rec and complete else None, rushing_yards=None if rec else yards,
-                pass_touchdown=td if rec else 0, rush_touchdown=0 if rec else td, td_player_id=player if td else None)
+                pass_touchdown=td if rec else 0, rush_touchdown=0 if rec else td, td_player_id=scorer)
 
 
 @pytest.fixture
@@ -99,3 +100,32 @@ def test_roster_download_failing_with_nothing_saved_writes_nothing(rosters_dir, 
 def test_no_roster_means_no_numbers_not_zeros(data, monkeypatch):
     monkeypatch.setattr(a, "_rosters", lambda stamp: pd.DataFrame(columns=["season", "gsis_id", "position"]))
     assert a.allowed(2026).empty and a.team_allowed(2026, "KC") == {}
+
+
+def test_touchdown_after_a_lateral_or_teammate_recovery_counts_for_the_scorer(data, monkeypatch):
+    plays = pd.DataFrame([
+        _play("ARI", "g9", "pass", "te1", 12, td=1, scorer="wr1"),  # TE catches, laterals to WR who scores
+        _play("ARI", "g9", "run", "rb1", 3, td=1, scorer="te1"),    # RB fumbles, TE recovers in the end zone
+        dict(_play("ARI", "g9", "pass", "wr1", 0, complete=0), touchdown=1, td_team="ARI", td_player_id="cb1"),
+    ])  # last one: pick-six by the defense, not a touchdown allowed
+    monkeypatch.setattr(a, "load_pbp", lambda season: plays)
+    a.allowed.cache_clear()
+    ari = a.team_allowed(2026, "ARI")
+    assert ari["WR"]["tds_total"] == 1 and ari["TE"]["tds_total"] == 1 and ari["RB"]["tds_total"] == 0
+    assert ari["TE"]["rec_yards_total"] == 12 and ari["WR"]["rec_yards_total"] == 0  # lateral yards not counted
+
+
+def test_corrupt_saved_roster_file_does_not_stop_the_refresh(rosters_dir, monkeypatch):
+    (rosters_dir / "rosters.csv.gz").write_bytes(b"not a gzip file")
+    monkeypatch.setattr(u.requests, "get", lambda url, timeout: _Resp(_roster_csv(int(url[-8:-4]), 1500)))
+    assert u.fetch_rosters([2025, 2026]) == {2025: "new", 2026: "new"}
+    assert len(pd.read_csv(rosters_dir / "rosters.csv.gz")) == 3000
+
+
+def test_corrupt_saved_roster_file_and_failed_download_leave_the_file_alone(rosters_dir, monkeypatch):
+    (rosters_dir / "rosters.csv.gz").write_bytes(b"not a gzip file")
+    def down(url, timeout):
+        raise ConnectionError("offline")
+    monkeypatch.setattr(u.requests, "get", down)
+    assert u.fetch_rosters([2026]) == {2026: "missing"}
+    assert (rosters_dir / "rosters.csv.gz").read_bytes() == b"not a gzip file"

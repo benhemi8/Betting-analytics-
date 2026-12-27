@@ -216,7 +216,15 @@ def fetch_rosters(seasons):
     """
     print("Downloading rosters...")
     path = os.path.join(DATA_DIR, "rosters.csv.gz")
-    old = pd.read_csv(path) if os.path.exists(path) else pd.DataFrame(columns=ROSTER_KEEP)
+    old = pd.DataFrame(columns=ROSTER_KEEP)
+    if os.path.exists(path):
+        try:
+            old = pd.read_csv(path)
+            if "season" not in old.columns:
+                raise ValueError("no season column")
+        except Exception as e:  # noqa: BLE001 - a damaged saved file must not stop the refresh
+            print(f"  saved roster file is unreadable ({e}); rebuilding it from fresh downloads only")
+            old = pd.DataFrame(columns=ROSTER_KEEP)
     frames, result = [], {}
     for season in seasons:
         try:

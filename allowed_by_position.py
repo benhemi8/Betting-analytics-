@@ -1,7 +1,10 @@
 """What each defense gives up to running backs, wide receivers and tight ends.
 
 Positions come from the nflverse season roster (data/rosters.csv.gz, saved by update_data.py).
-Fullbacks count as running backs. Plays are regular-season runs and passes that count (no penalties
+Fullbacks count as running backs. A touchdown counts for the position of the player who scored it, also
+after a lateral or a fumble recovered by a teammate. Yards gained after a lateral are not counted at all (the slim
+play-by-play files don't keep them); the catch or carry before the lateral keeps its own yards.
+Plays are regular-season runs and passes that count (no penalties
 that wiped out the play, no two-point tries), the same plays nfl_stats uses.
 
 Per defense and position group, per game played:
@@ -49,14 +52,18 @@ def player_plays(df, season):
     rec = pd.DataFrame({
         "defteam": rec["defteam"], "game_id": rec["game_id"], "player_id": rec["receiver_player_id"],
         "targets": 1, "catches": (rec["complete_pass"] == 1).astype(int),
-        "rec_yards": rec["receiving_yards"].fillna(0), "rush_att": 0, "rush_yards": 0.0,
-        "tds": ((rec["pass_touchdown"] == 1) & (rec["td_player_id"] == rec["receiver_player_id"])).astype(int)})
+        "rec_yards": rec["receiving_yards"].fillna(0), "rush_att": 0, "rush_yards": 0.0, "tds": 0})
     run = p[p["rusher_player_id"].notna() & (p["rush"] == 1)]
     run = pd.DataFrame({
         "defteam": run["defteam"], "game_id": run["game_id"], "player_id": run["rusher_player_id"],
         "targets": 0, "catches": 0, "rec_yards": 0.0, "rush_att": 1, "rush_yards": run["rushing_yards"].fillna(0),
-        "tds": ((run["rush_touchdown"] == 1) & (run["td_player_id"] == run["rusher_player_id"])).astype(int)})
-    out = pd.concat([rec, run], ignore_index=True)
+        "tds": 0})
+    # Offensive touchdowns go to whoever scored, also after a lateral or a teammate's fumble recovery.
+    td = p[(p["touchdown"] == 1) & (p["td_team"] == p["posteam"]) & p["td_player_id"].notna()]
+    td = pd.DataFrame({
+        "defteam": td["defteam"], "game_id": td["game_id"], "player_id": td["td_player_id"],
+        "targets": 0, "catches": 0, "rec_yards": 0.0, "rush_att": 0, "rush_yards": 0.0, "tds": 1})
+    out = pd.concat([rec, run, td], ignore_index=True)
     out["group"] = out["player_id"].map(pos).fillna("unknown")
     return out
 

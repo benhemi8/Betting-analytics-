@@ -1,0 +1,74 @@
+[
+ {
+  "half_life_days": 150,
+  "season_carry": 0.85,
+  "margin_avg_miss_2020_22": 10.074,
+  "total_avg_miss_2020_22": 10.725
+ },
+ {
+  "half_life_days": 250,
+  "season_carry": 0.6,
+  "margin_avg_miss_2020_22": 10.073,
+  "total_avg_miss_2020_22": 10.726
+ },
+ {
+  "half_life_days": 250,
+  "season_carry": 0.85,
+  "margin_avg_miss_2020_22": 10.09,
+  "total_avg_miss_2020_22": 10.729
+ },
+ {
+  "half_life_days": 150,
+  "season_carry": 0.6,
+  "margin_avg_miss_2020_22": 10.094,
+  "total_avg_miss_2020_22": 10.728
+ },
+ {
+  "half_life_days": 250,
+  "season_carry": 0.3,
+  "margin_avg_miss_2020_22": 10.106,
+  "total_avg_miss_2020_22": 10.727
+ },
+ {
+  "half_life_days": 90,
+  "season_carry": 0.85,
+  "margin_avg_miss_2020_22": 10.14,
+  "total_avg_miss_2020_22": 10.728
+ },
+ {
+  "half_life_days": 150,
+  "season_carry": 0.3,
+  "margin_avg_miss_2020_22": 10.141,
+  "total_avg_miss_2020_22": 10.728
+ },
+ {
+  "half_life_days": 90,
+  "season_carry": 0.6,
+  "margin_avg_miss_2020_22": 10.167,
+  "total_avg_miss_2020_22": 10.727
+ },
+ {
+  "half_life_days": 90,
+  "season_carry": 0.3,
+  "margin_avg_miss_2020_22": 10.211,
+  "total_avg_miss_2020_22": 10.724
+ },
+ {
+  "half_life_days": 45,
+  "season_carry": 0.85,
+  "margin_avg_miss_2020_22": 10.277,
+  "total_avg_miss_2020_22": 10.717
+ },
+ {
+  "half_life_days": 45,
+  "season_carry": 0.6,
+  "margin_avg_miss_2020_22": 10.283,
+  "total_avg_miss_2020_22": 10.717
+ },
+ {
+  "half_life_days": 45,
+  "season_carry": 0.3,
+  "margin_avg_miss_2020_22": 10.289,
+  "total_avg_miss_2020_22": 10.716
+ }
+]

@@ -12,6 +12,9 @@ Rules
   never touches the saved numbers.
 - Our pick is the side of the saved line our number falls on. A game where our number equals the
   line has no pick. A result landing exactly on the line is a push.
+- Each saved line carries the time the source last showed it (spread_seen_utc, total_seen_utc, when
+  update_data.py provides them). A line last seen more than 24 hours before it was saved is kept and
+  graded, but summary() reports it apart from the record, never as a current line.
 
 The file is nfl-app-state/track_record.csv beside the app folder, not inside it, because
 releases and rollbacks replace the app folder (see PATH below). It is the only record of what we said
@@ -47,11 +50,14 @@ def _resolve_path():
 
 PATH = _resolve_path()
 EASTERN = ZoneInfo("America/New_York")
+# A saved line the source last showed more than this long before we saved it was kept after the source
+# blanked it (see update_data.py). Those games are graded, but reported apart from the main record.
+STALE_LINE = datetime.timedelta(hours=24)
 # Stop saving a little before the listed kickoff, in case a game starts early or the schedule lags.
 CUTOFF = datetime.timedelta(minutes=10)
 
 SAVED = ["game_id", "season", "week", "kickoff_utc", "saved_utc", "model_version", "home", "away",
-         "spread_line", "total_line", "our_margin", "our_total", "home_win_prob", "blend_margin", "blend_total",
+         "spread_line", "spread_seen_utc", "total_line", "total_seen_utc", "our_margin", "our_total", "home_win_prob", "blend_margin", "blend_total",
          "spread_pick", "total_pick"]
 GRADED = ["final_margin", "final_total", "spread_result", "total_result", "graded_utc"]
 COLUMNS = SAVED + GRADED
@@ -100,9 +106,10 @@ def adopt_legacy_file():
 def load():
     if not os.path.exists(PATH):
         return pd.DataFrame(columns=COLUMNS)
-    text = ["game_id", "kickoff_utc", "saved_utc", "model_version", "home", "away", "spread_pick", "total_pick",
+    text = ["game_id", "kickoff_utc", "saved_utc", "spread_seen_utc", "total_seen_utc", "model_version", "home", "away", "spread_pick", "total_pick",
             "spread_result", "total_result", "graded_utc"]
-    return pd.read_csv(PATH, dtype={c: object for c in text})
+    d = pd.read_csv(PATH, dtype={c: object for c in text})
+    return d.reindex(columns=COLUMNS)   # files saved before a column was added get it, blank
 
 
 def save(d):
@@ -131,6 +138,8 @@ def snapshot(now=None, pbp=None, games=None):
     d = load()
     frozen = set(d.loc[pd.to_datetime(d["kickoff_utc"], utc=True) <= cutoff, "game_id"]) if len(d) else set()
     version, rows = model_version(), []
+    # When the source last showed each line. An older time means the line was kept after the source blanked it.
+    seen = games.set_index("game_id").reindex(columns=["spread_seen_utc", "total_seen_utc"])
     for (season, week), _ in upcoming.groupby(["season", "week"]):
         for p in lm.week_predictions(int(season), int(week), pbp, games):
             gid = p["game_id"]
@@ -139,6 +148,8 @@ def snapshot(now=None, pbp=None, games=None):
             rows.append(dict(game_id=gid, season=int(season), week=int(week), kickoff_utc=_iso(ko[gid]),
                              saved_utc=_iso(now), model_version=version, home=p["home"], away=p["away"],
                              spread_line=p.get("spread_line"), total_line=p.get("total_line"),
+                             spread_seen_utc=seen.at[gid, "spread_seen_utc"] if gid in seen.index else None,
+                             total_seen_utc=seen.at[gid, "total_seen_utc"] if gid in seen.index else None,
                              our_margin=round(p["margin"], 2), our_total=round(p["total"], 2),
                              home_win_prob=round(p["home_win_prob"], 3),
                              blend_margin=round(p["blend_margin"], 2) if "blend_margin" in p else None,
@@ -183,19 +194,37 @@ def grade(now=None, games=None):
     return list(d.loc[todo, "game_id"])
 
 
+def stale_line(d, kind):
+    """True where the saved line had last been seen more than STALE_LINE before we saved it.
+    Rows without a seen time (saved before lines carried one) count as current."""
+    seen = pd.to_datetime(d[f"{kind}_seen_utc"], utc=True, errors="coerce")
+    saved = pd.to_datetime(d["saved_utc"], utc=True, errors="coerce")
+    return (saved - seen > STALE_LINE).fillna(False).astype(bool)
+
+
+def _tally(g, res, ours, line, final):
+    r = g[res].value_counts() if len(g) else pd.Series(dtype=int)
+    w, l, p = int(r.get("win", 0)), int(r.get("loss", 0)), int(r.get("push", 0))
+    return dict(graded=len(g), wins=w, losses=l, pushes=p,
+                win_pct=round(100 * w / (w + l), 1) if w + l else None,
+                our_avg_miss=round(float((g[final] - g[ours]).abs().mean()), 2) if len(g) else None,
+                line_avg_miss=round(float((g[final] - g[line]).abs().mean()), 2) if len(g) else None)
+
+
 def summary(d=None):
-    """Wins, losses and pushes so far, for spreads and totals, plus average miss vs the line's."""
+    """Wins, losses and pushes so far, for spreads and totals, plus average miss vs the line's.
+
+    Games saved on an old line (stale_line) are left out of the main record and shown, with their own
+    wins and losses, under <kind>_on_old_lines, so a line the source had dropped is never passed off
+    as current and nothing is hidden."""
     d = load() if d is None else d
     out = {}
     for kind, res, ours, line, final in (("spread", "spread_result", "our_margin", "spread_line", "final_margin"),
                                          ("total", "total_result", "our_total", "total_line", "final_total")):
         g = d[d[final].notna()] if len(d) else d
-        r = g[res].value_counts() if len(g) else pd.Series(dtype=int)
-        w, l, p = int(r.get("win", 0)), int(r.get("loss", 0)), int(r.get("push", 0))
-        out[kind] = dict(graded=len(g), wins=w, losses=l, pushes=p,
-                         win_pct=round(100 * w / (w + l), 1) if w + l else None,
-                         our_avg_miss=round(float((g[final] - g[ours]).abs().mean()), 2) if len(g) else None,
-                         line_avg_miss=round(float((g[final] - g[line]).abs().mean()), 2) if len(g) else None)
+        old = stale_line(g, kind) if len(g) else pd.Series(dtype=bool)
+        out[kind] = _tally(g[~old] if len(g) else g, res, ours, line, final)
+        out[f"{kind}_on_old_lines"] = _tally(g[old] if len(g) else g, res, ours, line, final)
     return out
 
 

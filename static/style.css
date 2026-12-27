@@ -979,3 +979,6 @@ section.block { margin-top: 48px; }
 }
 .pos-mu .sit-table td:first-child a { text-decoration: none; }
 @media (max-width: 760px) { .pos-mu .sit-table th:first-child, .pos-mu .sit-table td:first-child { width: 34%; } }
+/* "Linework" carries the wordmark; "Analytics" sits beside it lighter, so the full name fits a 360 px header. */
+.brand { gap: 0; white-space: nowrap; }
+.brand-rest { font-weight: 500; color: var(--pencil); margin-left: 0.28em; }

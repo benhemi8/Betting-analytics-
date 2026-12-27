@@ -25,7 +25,7 @@
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="{{ url_for('games', season=season) }}">{{ BRAND }}</a>
+  {% set brand_first, _, brand_rest = BRAND.partition(' ') %}<a class="brand" href="{{ url_for('games', season=season) }}">{{ brand_first }}{% if brand_rest %} <span class="brand-rest">{{ brand_rest }}</span>{% endif %}</a>
   <nav aria-label="Main">
     <a href="{{ url_for('games', season=season) }}" class="{{ 'active' if active == 'games' }}" {% if active == 'games' %}aria-current="page"{% endif %}>This week</a>
     <a href="{{ url_for('index', season=season) }}" class="{{ 'active' if active == 'teams' }}" {% if active == 'teams' %}aria-current="page"{% endif %}>Teams</a>

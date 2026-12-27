@@ -3,7 +3,6 @@
 {% set by_pts = table|sort(attribute='off_ppg', reverse=True) %}
 {% set by_def = table|sort(attribute='def_ppg') %}
 {% set by_td = table|sort(attribute='total_td', reverse=True) %}
-{% set by_win = table|sort(attribute='wins', reverse=True) %}
 <section class="hero">
   <div>
     <div class="eyebrow">{{ season }} NFL season · through week {{ week }}</div>
@@ -11,7 +10,7 @@
     <p class="sub">Tap a team for its strengths, weaknesses, players and form. <a href="{{ url_for('games', season=season) }}">This week</a> has every game's lines and our numbers.</p>
   </div>
   <div class="hero-stats">
-    <a class="pill-stat" href="{{ url_for('team', abbr=by_win[0].team, season=season) }}"><span>Best record</span><b>{{ by_win[0].team }} {{ by_win[0].wins }}-{{ by_win[0].losses }}</b></a>
+    {% if best %}<a class="pill-stat" href="{{ url_for('team', abbr=best[0].team, season=season) }}"><span>Best record</span><b>{{ best|map(attribute='team')|join(', ') }} {{ best[0].wins }}-{{ best[0].losses }}{% if best[0].ties %}-{{ best[0].ties }}{% endif %}</b></a>{% endif %}
     <a class="pill-stat" href="{{ url_for('team', abbr=by_td[0].team, season=season) }}"><span>Most touchdowns</span><b>{{ by_td[0].team }} · {{ by_td[0].total_td|int }}</b></a>
     <a class="pill-stat" href="{{ url_for('team', abbr=by_pts[0].team, season=season) }}"><span>Top offense</span><b>{{ by_pts[0].team }} · {{ fmt(by_pts[0].off_ppg) }} ppg</b></a>
     <a class="pill-stat" href="{{ url_for('team', abbr=by_def[0].team, season=season) }}"><span>Top defense</span><b>{{ by_def[0].team }} · {{ fmt(by_def[0].def_ppg) }} allowed</b></a>

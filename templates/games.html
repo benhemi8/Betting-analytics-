@@ -10,7 +10,7 @@
   {% set g, lv = c.g, c.lv %}
   {% set scored = g.home_score == g.home_score and g.home_score is not none %}
   <tr class="{{ 'done' if c.done }}{{ ' has-hl' if c.key_out }}">
-    <td class="t">{% if scored %}Final{% elif c.done %}Score pending{% else %}{{ kickoff(g).split('·')[-1]|replace(' ET', '')|trim }}{% endif %}</td>
+    <td class="t">{% if scored %}Final{% elif c.state == 'in_progress' %}In progress{% elif c.done %}Final, score pending{% else %}{{ kickoff(g).split('·')[-1]|replace(' ET', '')|trim }}{% endif %}</td>
     <td class="game"><a href="{{ url_for('matchup', home=g.home_team, away=g.away_team, season=season) }}">
       {%- for abbr, r in [(g.away_team, c.away), (g.home_team, c.home)] -%}
       {% if not loop.first %}<span class="at">at</span>{% endif %}<span class="chip" style="background: {{ team_color(abbr) }}"></span><span class="tm">{{ abbr }}</span>
@@ -74,7 +74,7 @@
 
 {% if done %}
 <details class="earlier" {{ 'open' if not left }}>
-  <summary>Earlier this week: {{ done|length }} game{{ 's' if done|length != 1 }} played</summary>
+  <summary>Earlier this week: {{ done|length }} game{{ 's' if done|length != 1 }} started or played</summary>
   <table class="slate">{{ thead() }}<tbody>{% for c in done %}{{ row(c, 0) }}{% endfor %}</tbody></table>
 </details>
 {% endif %}

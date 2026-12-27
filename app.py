@@ -103,7 +103,7 @@ def index():
         rows = [dict(t.loc[x].to_dict(), team=x) for x in teams if x in t.index]
         rows.sort(key=lambda r: ((r["wins"] + 0.5 * r["ties"]) / max(r["gp"], 1), r["pf"] - r["pa"]), reverse=True)
         divisions[div] = rows
-    return render_template("index.html", season=season, seasons=seasons, table=table, divisions=divisions,
+    return render_template("index.html", season=season, seasons=seasons, table=table, best=best_record(table), divisions=divisions,
                            leaders=ns.league_leaders(season, n=5), week=ns.last_week(season), active="teams")
 
 
@@ -200,12 +200,25 @@ def _team_defense(season, abbr):
                 zones=ns.team_zones(season, abbr), drive_mix=ns.team_drive_mix(season, abbr))
 
 
-def _next_game(season, abbr):
-    for w in sc.upcoming_weeks(season)[:1]:
+def _next_game(season, abbr, now=None):
+    """The team's next game that hasn't kicked off yet (a game in progress is not "next")."""
+    for w in sc.upcoming_weeks(season):
         for g in sc.week_games(season, w):
-            if abbr in (g["home_team"], g["away_team"]):
+            if abbr in (g["home_team"], g["away_team"]) and sc.game_state(g, now) == "upcoming":
                 return g
     return None
+
+
+def best_record(table):
+    """Teams with the best win rate (a tie counts as half a win), most wins first. Several when level."""
+    def rate(r):
+        gp = r["wins"] + r["losses"] + r["ties"]
+        return (r["wins"] + 0.5 * r["ties"]) / gp if gp else 0.0
+    rows = sorted(table, key=lambda r: (-rate(r), -r["wins"], r["team"]))
+    if not rows:
+        return []
+    top = rate(rows[0])
+    return [r for r in rows if rate(r) == top]
 
 
 def _tally(rows, key):
@@ -256,12 +269,9 @@ def _side_by_side(season, a, b):
                 top_a=ns.top_performers(season, a), top_b=ns.top_performers(season, b))
 
 
-def _started(g):
-    """True once a game has a score, or its day has passed (scores arrive with the next morning's refresh)."""
-    if not pd.isna(g["home_score"]):
-        return True
-    today = pd.Timestamp.now(tz="America/New_York").strftime("%Y-%m-%d")
-    return str(g.get("gameday", "")) < today
+def _started(g, now=None):
+    """True once a game has kicked off (or has a score). Scores arrive with the next morning's refresh."""
+    return sc.game_state(g, now) != "upcoming"
 
 
 def _game_card(season, g):
@@ -271,7 +281,7 @@ def _game_card(season, g):
     t = ns.team_table(season)
     if g["home_team"] in t.index and g["away_team"] in t.index:
         pred = our.week(season, g["week"]).get((g["away_team"], g["home_team"]))
-    return dict(g=g, wx=wx, pred=pred, neutral=neutral, lv=line_view(g, pred), done=_started(g),
+    return dict(g=g, wx=wx, pred=pred, neutral=neutral, lv=line_view(g, pred), done=_started(g), state=sc.game_state(g),
                 home=t.loc[g["home_team"]].to_dict() if g["home_team"] in t.index else None,
                 away=t.loc[g["away_team"]].to_dict() if g["away_team"] in t.index else None)
 

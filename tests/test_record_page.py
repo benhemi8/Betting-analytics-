@@ -57,3 +57,11 @@ def test_graded_games_count_and_old_lines_kept_apart(page):
     assert "can't yet tell skill from luck" in live
     assert "Spreads <span class=\"nw\">1-0-0</span>" in old
     assert "No games graded yet" not in html
+
+
+def test_rounded_tie_with_a_saved_side_gets_a_note(page):
+    # TEN at LV: saved 2.5 against a 2.5 line, but the unrounded 2.498 put it on TEN's side
+    html = page([row("2026_16_TEN_LV", "2026-12-27T21:05:00Z", home="LV", away="TEN", spread=2.5, ours=2.5,
+                     total=52.5, our_total=53.05, spread_pick="away")])
+    assert "Our spread was just under the line before rounding." in html
+    assert "Our total was" not in html

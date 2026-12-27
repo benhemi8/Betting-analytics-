@@ -29,6 +29,7 @@
       <td class="num" data-k="Result">{{ result(r, 'total') }}</td>
       <td class="split saved" data-k="Saved">{{ r.saved }}</td>
     </tr>
+    {% if r.notes %}<tr class="rnote"><td colspan="9">{{ r.notes|join(' ') }}</td></tr>{% endif %}
     {% endfor %}
   </tbody>
   {% endfor %}

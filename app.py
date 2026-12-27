@@ -438,7 +438,21 @@ def _record_row(r, old_spread, old_total):
                 graded=pd.notna(r["final_margin"]), no_spread_side=not isinstance(r["spread_pick"], str),
                 no_total_side=not isinstance(r["total_pick"], str),
                 final=None if pd.isna(r["final_margin"]) else (int(r["final_margin"]), int(r["final_total"])),
-                old_spread=bool(old_spread), old_total=bool(old_total))
+                old_spread=bool(old_spread), old_total=bool(old_total),
+                notes=_rounding_notes(r))
+
+
+def _rounding_notes(r):
+    """A note where our number shows the same as the line but was saved on one side of it.
+
+    The side is set from the unrounded number, so a game can show 'LV -2.5' twice and still have one."""
+    notes = []
+    for kind, ours, line, pick, up in (("spread", "our_margin", "spread_line", "spread_pick", "home"),
+                                       ("total", "our_total", "total_line", "total_pick", "over")):
+        o, l, p = r[ours], r[line], r[pick]
+        if isinstance(p, str) and pd.notna(o) and pd.notna(l) and round(float(o), 1) == round(float(l), 1):
+            notes.append(f"Our {kind} was just {'over' if p == up else 'under'} the line before rounding.")
+    return notes
 
 
 @app.route("/record")

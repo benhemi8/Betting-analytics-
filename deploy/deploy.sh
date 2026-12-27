@@ -167,11 +167,16 @@ domain_setup() {
   if python3 -c 'import json,sys; sys.exit(0 if any(w["domain_name"] == sys.argv[2] for w in json.load(open(sys.argv[1]))) else 1)' "$TMP/webapps.json" "$NEW_DOMAIN"; then
     echo "Web app $NEW_DOMAIN already exists; checking its settings."
   else
-    code=$(curl -sS -o "$TMP/create.json" -w '%{http_code}' -X POST -H "$AUTH" \
-      -d "domain_name=$NEW_DOMAIN" -d "python_version=python313" "$API/webapps/") || code=000
+    # The API has spelled Python versions both ways ("python313" and "3.13"); a refused create makes nothing.
+    local pv
+    for pv in python313 3.13; do
+      code=$(curl -sS -o "$TMP/create.json" -w '%{http_code}' -X POST -H "$AUTH" \
+        -d "domain_name=$NEW_DOMAIN" -d "python_version=$pv" "$API/webapps/") || code=000
+      [[ $code =~ ^2 ]] && break
+      echo "Create with python_version=$pv answered HTTP $code: $(head -c 400 "$TMP/create.json")"
+    done
     if [[ ! $code =~ ^2 ]]; then
-      echo "::error::PythonAnywhere would not create $NEW_DOMAIN (HTTP $code): $(head -c 400 "$TMP/create.json")"
-      echo "Nothing was changed on the account."
+      echo "::error::PythonAnywhere would not create $NEW_DOMAIN. Nothing was changed on the account."
       exit 1
     fi
     echo "Created web app $NEW_DOMAIN."
@@ -207,6 +212,9 @@ domain_setup() {
     echo "http://$NEW_DOMAIN$u via $ip -> $(curl -s -o /dev/null -m 120 --resolve "$NEW_DOMAIN:80:$ip" -w '%{http_code}' "http://$NEW_DOMAIN$u")"
   done
   curl -s -m 120 --resolve "$NEW_DOMAIN:80:$ip" "http://$NEW_DOMAIN/" | grep -o '<title>[^<]*' | head -1
+  # Shows whether PythonAnywhere answers HTTPS for the new name yet (decides Cloudflare's SSL mode).
+  echo "https://$NEW_DOMAIN/ via $ip, certificate not checked -> $(curl -s -k -o /dev/null -m 60 --resolve "$NEW_DOMAIN:443:$ip" -w '%{http_code}' "https://$NEW_DOMAIN/")"
+  echo "Certificate PythonAnywhere offers for $NEW_DOMAIN: $(echo | timeout 20 openssl s_client -connect "$ip:443" -servername "$NEW_DOMAIN" 2>/dev/null | openssl x509 -noout -subject 2>/dev/null || echo none)"
 }
 
 upload_code() {

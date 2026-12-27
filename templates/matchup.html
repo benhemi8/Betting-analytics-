@@ -51,7 +51,7 @@
     </div>
     <div class="record">
       <h3>How our number has done</h3>
-      <p>On {{ "{:,}".format(test.games) }} games from {{ test.seasons }} that the model never saw, our side of the spread beat the closing line {{ test.spread_win }}% of the time and our side of the total {{ test.total_win }}%. Betting needs {{ test.break_even }}% to break even, so the book's line is the better number. Use ours to see why a game might lean one way, not as a pick.</p>
+      <p>On {{ "{:,}".format(test.games) }} games from {{ test.seasons }} that the model never saw, our side of the spread beat the closing line {{ test.spread_win }}% of the time and our side of the total {{ test.total_win }}%. Betting needs {{ test.break_even }}% to break even, so the book's line is the better number. The test used each game's recorded weather; upcoming games use the forecast instead. Use ours to see why a game might lean one way, not as a pick.</p>
     </div>
     {% endif %}
   </div>
@@ -166,7 +166,7 @@
           {% else %}<div class="faint small">No forecast for this matchup.</div>{% endif %}
         </div>
       </div>
-      <p class="small muted" style="margin-top:14px">Our total accounts for wind and cold at outdoor stadiums. The table shows how each team has done in each kind of weather this season.</p>
+      <p class="small muted" style="margin-top:14px">Our total uses the forecast wind and temperature when there is one. The table shows how each team has done in each kind of weather this season.</p>
     </div>
     <div class="card cmp-table">
       <div class="cmp-row head"><div class="val a"><b class="tname" style="--t: {{ ra.color }}">{{ away }}</b></div><div class="lbl faint">Record and points this season</div><div class="val b"><b class="tname" style="--t: {{ rh.color }}">{{ home }}</b></div></div>
@@ -204,7 +204,7 @@
     <div class="card">
       <h2>What it knows</h2>
       <p class="small muted">Each team gets offense and defense ratings for points, EPA per play, success rate, passing and running, adjusted for the opponents it faced. Recent games count more, and last season fades as this one goes on.</p>
-      <p class="small muted">It also uses home field, neutral sites, rest, division games, wind and cold, and whether a team is starting a different quarterback from its usual one. It doesn't use any other injuries.</p>
+      <p class="small muted">It also uses home field, neutral sites, rest, division games, wind and cold (from the forecast for upcoming games, and closed roofs at retractable-roof stadiums), and whether a team is starting a different quarterback from its usual one. It doesn't use any other injuries.</p>
       <p class="small muted">The weights were fit on 2011 to 2022 and tested on {{ "{:,}".format(test.games) }} later games it never saw. The book's closing line was more accurate in every test season.</p>
     </div>
   </div>

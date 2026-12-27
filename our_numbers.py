@@ -16,7 +16,8 @@ DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 def _stamp():
     """Changes whenever the daily refresh rewrites the files the model reads."""
-    files = glob.glob(os.path.join(DATA_DIR, "pbp_*.csv.gz")) + [os.path.join(DATA_DIR, "lines_history.csv.gz")]
+    files = glob.glob(os.path.join(DATA_DIR, "pbp_*.csv.gz")) + [
+        os.path.join(DATA_DIR, n) for n in ("lines_history.csv.gz", "forecast.json")]
     return tuple(sorted((os.path.basename(f), os.path.getmtime(f)) for f in files if os.path.exists(f)))
 
 
@@ -83,6 +84,12 @@ def game(season, home, away, week=None, neutral=False):
     asof = (played["date"].max() + pd.Timedelta(days=1)) if not played.empty else pd.Timestamp.now()
     r = _ratings(stamp, season, str(asof.date()))
     row = dict(home_team=home, away_team=away, location="Neutral" if neutral else "Home")
+    if not neutral:  # score a what-if under the home stadium's roof, as recorded at its last home game
+        past = games[(games["home_team"] == home) & (games["location"] == "Home") & games["roof"].notna()]
+        if not past.empty:
+            roof = past.sort_values("gameday")["roof"].iloc[-1]
+            if roof != "open":  # an open retractable roof was a game-day choice
+                row["roof"] = roof
     return _result(lm.game_features(row, r), None, None)
 
 

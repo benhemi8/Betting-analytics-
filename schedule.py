@@ -48,6 +48,43 @@ def _climate(_stamp):
     return pd.read_csv(path) if os.path.exists(path) else pd.DataFrame()
 
 
+GAME_LENGTH = datetime.timedelta(hours=4)  # a game is over well within 4 hours of kickoff
+
+
+def kickoff_time(row):
+    """Kickoff as a timezone-aware Eastern datetime, or None when the schedule has no time."""
+    from zoneinfo import ZoneInfo
+    try:
+        d = datetime.datetime.strptime(f"{row['gameday']} {row['gametime']}", "%Y-%m-%d %H:%M")
+    except (ValueError, TypeError, KeyError):
+        return None
+    return d.replace(tzinfo=ZoneInfo("America/New_York"))
+
+
+def game_state(row, now=None):
+    """Where a game stands, judged by the clock because scores only arrive with the daily refresh.
+
+    "final" (score in), "in_progress" (kicked off under 4 hours ago, no score yet),
+    "score_pending" (should be over, score not in yet) or "upcoming".
+    A game with no kickoff time counts as upcoming until its day has passed.
+    """
+    import pandas as pd
+    if not pd.isna(row.get("home_score")):
+        return "final"
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    ko = kickoff_time(row)
+    if ko is None:
+        from zoneinfo import ZoneInfo
+        today = now.astimezone(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+        return "score_pending" if str(row.get("gameday", "")) < today else "upcoming"
+    if now < ko:
+        return "upcoming"
+    return "in_progress" if now < ko + GAME_LENGTH else "score_pending"
+
+
+STATE_LABELS = {"final": "Final", "in_progress": "In progress", "score_pending": "Final, score pending"}
+
+
 def kickoff_label(row):
     try:
         d = datetime.datetime.strptime(f"{row['gameday']} {row['gametime']}", "%Y-%m-%d %H:%M")

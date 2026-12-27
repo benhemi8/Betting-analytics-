@@ -54,6 +54,10 @@ def _changed(old, new):
     return not norm[0].equals(norm[1])
 
 
+def _has_current_season(sched, now):
+    return "season" in sched.columns and (sched["season"] == u.current_season(now.date())).any()
+
+
 def _seasons():
     on_disk = {int(f[4:8]) for f in os.listdir(u.DATA_DIR) if f.startswith("pbp_") and f[4:8].isdigit()}
     return sorted(on_disk) or [u.current_season()]
@@ -78,8 +82,8 @@ def run_once(now=None, force=False):
     """One check. Returns "outside game time", "unchanged", "updated" or "download failed: ..."."""
     now = now or datetime.datetime.now(EASTERN)
     old = _saved_schedule()
-    if not force and len(old) and not in_game_window(old, now):
-        return "outside game time"
+    if not force and len(old) and not in_game_window(old, now) and _has_current_season(old, now):
+        return "outside game time"  # (a schedule missing this season's games is always re-fetched)
     os.makedirs(u.DATA_DIR, exist_ok=True)
     with open(os.path.join(u.DATA_DIR, LOCK_NAME), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)  # waits while the daily refresh holds it

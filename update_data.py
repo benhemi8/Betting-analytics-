@@ -111,6 +111,18 @@ def download_games():
     missing = {"game_id", "season", "game_type", "home_score", "spread_line"} - set(g.columns)
     if missing or len(g) < SCHEDULE_MIN_ROWS or g["game_id"].duplicated().any():
         raise ValueError(f"games file looks wrong: {len(g)} rows, missing {sorted(missing)}")
+    # A cut-off or shrunken download can still have thousands of rows. Games never leave the real file,
+    # so refuse it if any game we already have is missing from it.
+    path = os.path.join(DATA_DIR, "lines_history.csv.gz")
+    if os.path.exists(path):
+        try:
+            known = set(pd.read_csv(path, usecols=["game_id"])["game_id"])
+        except Exception:  # noqa: BLE001 - an unreadable saved file can't be compared; the download still has to pass the checks above
+            known = set()
+        lost = known - set(g["game_id"])
+        if lost:
+            raise ValueError(f"games file is missing {len(lost)} games we already have "
+                             f"(e.g. {sorted(lost)[-1]}); refusing a cut-off download")
     return g
 
 

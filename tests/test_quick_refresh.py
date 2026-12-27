@@ -10,14 +10,16 @@ import quick_refresh as q
 import schedule as sc
 import update_data as u
 
+_real_download = u.download_games
+
 ET = q.EASTERN
 GAME = "2026_16_SF_KC"
 
 
 def _games(home_score=None, spread=-1.5):
     cols = sorted(set(u.SCHEDULE_KEEP + u.LINES_KEEP))
-    filler = pd.DataFrame({c: [None] * 5000 for c in cols})
-    filler["game_id"] = [f"2000_01_X{i}" for i in range(5000)]
+    filler = pd.DataFrame({c: [None] * 7000 for c in cols})
+    filler["game_id"] = [f"2000_01_X{i}" for i in range(7000)]
     filler["season"], filler["game_type"] = 2000, "REG"
     row = {c: None for c in cols}
     row.update(game_id=GAME, season=2026, game_type="REG", week=16, gameday="2026-12-27", gametime="16:25",
@@ -114,3 +116,29 @@ def test_games_page_reloads_itself_only_during_games(monkeypatch):
     assert 'http-equiv="refresh"' in client.get("/").get_data(as_text=True)
     monkeypatch.setattr(sc, "in_game_window", lambda games, now=None: False)
     assert 'http-equiv="refresh"' not in client.get("/").get_data(as_text=True)
+
+
+def test_cut_off_download_is_refused_and_changes_nothing(data, monkeypatch):
+    before = (data / "schedule.csv").read_bytes(), (data / "lines_history.csv.gz").read_bytes()
+    full = _games()
+    cut = pd.concat([full.iloc[:4000], full.iloc[4500:]], ignore_index=True)  # still 6,500 rows, our game kept
+
+    class R:
+        status_code = 200
+        content = cut.to_csv(index=False).encode()
+
+        def raise_for_status(self):
+            pass
+    monkeypatch.setattr(u, "download_games", _real_download)
+    monkeypatch.setattr(u.requests, "get", lambda url, timeout: R())
+    assert len(cut) > 6000
+    result = q.run_once(now=at(17))
+    assert result.startswith("download failed") and "missing 500 games" in result
+    assert ((data / "schedule.csv").read_bytes(), (data / "lines_history.csv.gz").read_bytes()) == before
+
+
+def test_schedule_without_this_season_is_fetched_outside_game_time(data, monkeypatch):
+    pd.DataFrame(columns=["game_id", "season", "gameday", "gametime"]).to_csv(data / "schedule.csv", index=False)
+    monkeypatch.setattr(u, "download_games", lambda: _games(home_score=27))
+    assert q.run_once(now=at(9)) == "updated"  # not "outside game time": the schedule heals
+    assert _sched(data)["home_score"] == 27

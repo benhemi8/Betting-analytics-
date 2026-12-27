@@ -261,3 +261,25 @@ def test_old_data_file_is_not_used_to_paper_over_a_lost_file(live, tmp_path, mon
     monkeypatch.setattr(tr, "LEGACY_PATH", str(legacy))
     os.remove(tr.PATH)
     assert tr.main([]) == 2 and not os.path.exists(tr.PATH)
+
+
+def test_blank_kickoff_is_readable_but_a_garbled_one_is_damage(live):
+    tr.main([])
+    d = tr.load()
+    d.loc[d.game_id == "g1", "kickoff_utc"] = None
+    d.to_csv(tr.PATH, index=False)
+    assert len(tr.load()) == 2                         # blank kickoff: still a valid file
+    d.loc[d.game_id == "g1", "kickoff_utc"] = "next sunday"
+    d.to_csv(tr.PATH, index=False)
+    with pytest.raises(tr.TrackRecordDamaged):
+        tr.load()
+
+
+def test_blank_kickoff_row_is_not_overwritten_after_the_game_starts(live):
+    tr.snapshot(now=at(10), pbp=pd.DataFrame(), games=games())
+    d = tr.load()
+    d.loc[d.game_id == "g1", "kickoff_utc"] = None
+    d.to_csv(tr.PATH, index=False)
+    live["margin"]["g1"] = 9.0
+    tr.snapshot(now=at(18, 30), pbp=pd.DataFrame(), games=games())   # schedule says g1 started at 18:00
+    assert tr.load().set_index("game_id").loc["g1", "our_margin"] == 5.0

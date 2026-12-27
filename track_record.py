@@ -151,8 +151,13 @@ def _read(path):
         raise TrackRecordDamaged(f"{path} is missing columns {missing}")
     if d["game_id"].isna().any() or d["game_id"].duplicated().any():
         raise TrackRecordDamaged(f"{path} has blank or repeated game_ids")
-    for c in ("kickoff_utc", "saved_utc"):
-        if pd.to_datetime(d[c], utc=True, errors="coerce").isna().any():
+    for c, blank_ok in (("kickoff_utc", True), ("saved_utc", False)):
+        # A blank kickoff can come from a file edited or made outside this script (our saves never
+        # write one). It stays readable; such a row is re-saved only once the schedule lists a kickoff
+        # still in the future. A time that is there but can't be read is damage.
+        present = d[c].notna() & (d[c].astype(str).str.strip() != "")
+        bad = pd.to_datetime(d[c].where(present), utc=True, errors="coerce", format="ISO8601").isna() & present
+        if bad.any() or (not blank_ok and not present.all()):
             raise TrackRecordDamaged(f"{path} has unreadable times in {c}")
     for c in ("our_margin", "our_total"):
         if pd.to_numeric(d[c], errors="coerce").isna().any():

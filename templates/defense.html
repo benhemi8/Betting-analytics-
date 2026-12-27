@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Defense breakdown · Gridiron Analytics{% endblock %}
+{% block title %}Defense breakdown · {{ BRAND }}{% endblock %}
 {% block content %}
 <section class="hero slim">
   <div>
@@ -82,8 +82,8 @@ if (window.Chart) {
     type: 'scatter',
     data: { datasets: [{ data: rows.map(r => ({ x: r.rush_epa, y: r.pass_epa, t: r.team })),
       pointRadius: 6,
-      pointBackgroundColor: 'rgba(91,140,255,0.75)',
-      pointBorderColor: 'rgba(255,255,255,0.4)' }] },
+      pointBackgroundColor: 'rgba(23,34,30,0.8)',
+      pointBorderColor: '#f8f8f4' }] },
     options: { maintainAspectRatio: false, plugins: { legend: { display: false },
         tooltip: { callbacks: { label: c => `${c.raw.t}: run ${c.raw.x.toFixed(3)}, pass ${c.raw.y.toFixed(3)}` } } },
       onClick: (e, els) => { if (els.length) location = '/team/' + rows[els[0].index].team + '?season={{ season }}#defense'; },

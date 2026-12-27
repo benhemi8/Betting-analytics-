@@ -8,7 +8,7 @@
   <div>
     <div class="eyebrow">{{ season }} NFL season · through week {{ week }}</div>
     <h1>Every team, by the numbers.</h1>
-    <p class="sub">Tap a team for its strengths, weaknesses, players and form. Games has this week's predictions.</p>
+    <p class="sub">Tap a team for its strengths, weaknesses, players and form. <a href="{{ url_for('games', season=season) }}">This week</a> has every game's lines and our numbers.</p>
   </div>
   <div class="hero-stats">
     <a class="pill-stat" href="{{ url_for('team', abbr=by_win[0].team, season=season) }}"><span>Best record</span><b>{{ by_win[0].team }} {{ by_win[0].wins }}-{{ by_win[0].losses }}</b></a>

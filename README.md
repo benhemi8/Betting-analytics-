@@ -7,16 +7,18 @@ Data comes from nflverse play-by-play (free, updated during the season). The app
 small files in `data/`, so it never needs internet access while running.
 
 ## Pages
-The menu has four parts: **Teams**, **Games**, **Players** and **Insights**. Every page footer shows how far the data
+The menu has four parts: **This week**, **Teams**, **Players** and **Insights**. Every page footer shows how far the data
 goes and when it last refreshed (a yellow banner appears if it hasn't refreshed for more than 3 days in season).
 
-- **Teams** `/` standings by division (or every stat in one sortable table) and league leaders.
+- **This week** `/` (also `/games`) every game this week in one table: the book's spread and total with our number beside
+  it for reference, plus the model's tested record (`MODEL_TEST` in `settings.py`). Our number comes from the
+  tested spread and total model in `line_model.py` (see `research/RESULTS.md`), through `our_numbers.py`. Yellow marks a team's leading passer,
+  rusher or receiver listed out or doubtful. Played games fold into "Earlier this week".
+- **Teams** `/teams` standings by division (or every stat in one sortable table) and league leaders.
   `/team/KC` has tabs: Overview (next game, key numbers, strengths and weaknesses), Players, Form (last 3 games vs
   season, opponent-adjusted), Defense (every defensive stat with ranks, where it gets beaten by pass depth and side
   and by run gap, how opponents' drives end), Weather and Games (game log). Links can open a tab, e.g. `/team/KC#defense`.
-- **Games** `/games` this week's games (and the playoffs once they're set) with predicted score, win chance, kickoff
-  weather and betting line, plus a picker for any two teams.
-  `/matchup?away=KC&home=BUF` one matchup: prediction, then tabs for key matchups, stat by stat, players, weather and
+- **Matchup** `/matchup?away=KC&home=BUF` one matchup: book vs our line, the injury report for both teams, then tabs for key matchups, stat by stat, players, weather and
   how the prediction is built. Add `cond=Snow` to try other weather or `neutral=1` for a neutral site.
 - **Players** `/players` leaders and every passer, runner and receiver; `/player/<id>` season stats, game-by-game
   chart, weather splits.

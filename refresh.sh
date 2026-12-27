@@ -4,9 +4,13 @@
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 PY=python3.13
 WSGI=/var/www/nflapp-benjimeier_pythonanywhere_com_wsgi.py
+SITE_URL=https://nflapp-benjimeier.pythonanywhere.com
 
 cd "$APP_DIR" || exit 1
 $PY -c "import pyarrow" 2>/dev/null || $PY -m pip install --user -q pyarrow
 $PY update_data.py || exit 1
 touch "$WSGI"  # touching the WSGI file makes PythonAnywhere reload the web app
 echo "Refreshed and reloaded at $(date -u)"
+# Load the home page once so the model's numbers are computed now, not for the first visitor.
+sleep 20
+curl -s -o /dev/null -m 180 -w "Warmed home page: HTTP %{http_code} in %{time_total}s\n" "$SITE_URL/" || echo "Home page warm-up failed"

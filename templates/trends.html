@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Trends · Gridiron Analytics{% endblock %}
+{% block title %}Trends · {{ BRAND }}{% endblock %}
 {% macro delta(v, higher_better, spec) %}{% if v == v and v is not none %}<span class="delta {{ 'up' if (v > 0) == higher_better else 'down' }}">{{ '▲' if v > 0 else '▼' }} {{ spec|format(v|abs) }}</span>{% endif %}{% endmacro %}
 {% macro sos(v) %}{% if v == v and v is not none %}<span class="sos {{ 'hard' if v > 0.03 else 'easy' if v < -0.03 else '' }}">{{ 'Tougher' if v > 0.03 else 'Easier' if v < -0.03 else 'Average' }}</span>{% endif %}{% endmacro %}
 {% block content %}
@@ -86,7 +86,7 @@
   function visible(hex) {
     const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
     if ((0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.35) return hex;
-    const mix = c => Math.round(c + (255 - c) * 0.45);
+    const mix = c => Math.round(c * 0.6);
     return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
   }
   function fmt(v) { return v == null ? '-' : (data.fmt.includes('+') && v > 0 ? '+' : '') + v.toFixed(data.fmt.includes('3') ? 3 : data.fmt.includes('2') ? 2 : 1); }

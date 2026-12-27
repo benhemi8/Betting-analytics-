@@ -4,6 +4,7 @@
 #   deploy.sh deploy    back up the live code, upload this commit, run deploy/release.sh there, check pages
 #   deploy.sh rollback  run deploy/rollback.sh there, check pages
 #   deploy.sh status    read-only: run deploy/status.sh there (state files, track record, visit totals)
+#   deploy.sh domain-status  read-only: web apps on the account, DNS and HTTPS for the custom domain
 # With SEED_B64 and SEED_SHA256 set, deploy first puts that file at ~/nfl-app-state/track_record.csv,
 # but only if no file is there yet; an existing file with other contents stops the deploy.
 # Needs PA_TOKEN in the environment. It is only ever sent in a request header, never printed.
@@ -24,6 +25,8 @@ H=/home/$PA_USER
 LIVE=$H/nfl-app
 NEXT=$H/nfl-app-next
 STATE=$H/nfl-app-state
+NEW_DOMAIN=${NEW_DOMAIN:-www.lineworka.com}
+APEX=${NEW_DOMAIN#www.}
 LOG=$H/nfl-app-release.log
 RID=${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}
 TMP=$(mktemp -d)
@@ -115,6 +118,45 @@ seed_track_record() {
   echo "Put the track record seed at $target ($(wc -l < "$TMP/check.csv") lines, sha256 $sha)."
 }
 
+dns() {  # dns TYPE NAME: short answer, or "none"
+  local out
+  out=$(dig +short "$1" "$2" 2>/dev/null | tr '\n' ' ')
+  echo "${out:-none}"
+}
+
+domain_status() {
+  # Read-only. Prints only non-secret settings of each web app (no password-protection fields).
+  api GET webapps/ > "$TMP/webapps.json"
+  python3 - "$TMP/webapps.json" > "$TMP/apps.txt" <<'PY'
+import json, sys
+for w in json.load(open(sys.argv[1])):
+    keep = {k: w.get(k) for k in ("id", "domain_name", "python_version", "source_directory", "working_directory",
+                                  "virtualenv_path", "force_https", "expiry")}
+    print(w.get("id"), w["domain_name"], json.dumps(keep), sep="\t")
+PY
+  echo "Web apps on the account: $(wc -l < "$TMP/apps.txt")"
+  local id dom conf
+  while IFS=$'\t' read -r id dom conf; do
+    echo "- $conf"
+    echo "  webapp-$id.pythonanywhere.com resolves to: $(dns A "webapp-$id.pythonanywhere.com")"
+    if api GET "webapps/$dom/ssl/" > "$TMP/ssl.json" 2>/dev/null; then
+      python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("  HTTPS:", {k: d.get(k) for k in ("cert_type", "not_after", "domains", "issuer_name")})' "$TMP/ssl.json" || true
+    else
+      echo "  HTTPS: no certificate info"
+    fi
+    if api GET "webapps/$dom/static_files/" > "$TMP/static.json" 2>/dev/null; then
+      python3 -c 'import json,sys; print("  static files:", [(m["url"], m["path"]) for m in json.load(open(sys.argv[1]))])' "$TMP/static.json" || true
+    fi
+  done < "$TMP/apps.txt"
+  echo "DNS: NS $APEX: $(dns NS "$APEX")"
+  echo "DNS: A $APEX: $(dns A "$APEX")  AAAA: $(dns AAAA "$APEX")  CNAME: $(dns CNAME "$APEX")"
+  echo "DNS: CNAME $NEW_DOMAIN: $(dns CNAME "$NEW_DOMAIN")  A: $(dns A "$NEW_DOMAIN")"
+  local u
+  for u in "https://$NEW_DOMAIN/" "https://$APEX/" "http://$APEX/"; do
+    echo "$u -> $(curl -s -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' "$u" 2>/dev/null || echo 'no answer')"
+  done
+}
+
 upload_code() {
   # Everything tracked in git except data and dev-only folders.
   local n=0 f
@@ -202,6 +244,10 @@ case "$ACTION" in
     run_on_pythonanywhere "$H/nfl-app-backups/rollback.sh" "ROLLBACK OK" "ROLLBACK FAILED"
     reload_site
     check_pages
+    ;;
+  domain-status)
+    check_access
+    domain_status
     ;;
   status)
     check_access

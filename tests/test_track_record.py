@@ -283,3 +283,56 @@ def test_blank_kickoff_row_is_not_overwritten_after_the_game_starts(live):
     live["margin"]["g1"] = 9.0
     tr.snapshot(now=at(18, 30), pbp=pd.DataFrame(), games=games())   # schedule says g1 started at 18:00
     assert tr.load().set_index("game_id").loc["g1", "our_margin"] == 5.0
+
+
+# ---------- lock time limit ----------
+
+def _hold_lock_in_another_process(path, seconds):
+    """Hold the lock from a separate process, the way a stuck run would."""
+    import subprocess
+    import sys
+    import time
+    code = ("import fcntl,sys,time; f=open(sys.argv[1],'w'); fcntl.flock(f, fcntl.LOCK_EX); "
+            "print('locked', flush=True); time.sleep(float(sys.argv[2]))")
+    p = subprocess.Popen([sys.executable, "-c", code, path + ".lock", str(seconds)], stdout=subprocess.PIPE, text=True)
+    assert p.stdout.readline().strip() == "locked"
+    return p
+
+
+def test_lock_gives_up_after_the_time_limit(live, monkeypatch):
+    import time
+    monkeypatch.setattr(tr, "LOCK_TIMEOUT", 0.6)
+    monkeypatch.setattr(tr, "LOCK_POLL", 0.1)
+    holder = _hold_lock_in_another_process(tr.PATH, 30)
+    try:
+        start = time.monotonic()
+        assert tr.main([]) == 3                       # gave up, didn't hang
+        assert 0.5 <= time.monotonic() - start < 5
+        assert not os.path.exists(tr.PATH)            # wrote nothing
+        with open(tr.problems_log()) as f:
+            assert "gave up and wrote nothing" in f.read()
+    finally:
+        holder.kill()
+        holder.wait()
+
+
+def test_lock_waits_for_a_run_that_finishes_in_time(live, monkeypatch):
+    monkeypatch.setattr(tr, "LOCK_TIMEOUT", 10)
+    monkeypatch.setattr(tr, "LOCK_POLL", 0.1)
+    holder = _hold_lock_in_another_process(tr.PATH, 0.5)
+    try:
+        assert tr.main([]) == 0 and set(tr.load().game_id) == {"g1", "g2"}
+    finally:
+        holder.wait()
+
+
+def test_lock_from_a_killed_run_is_released(live):
+    holder = _hold_lock_in_another_process(tr.PATH, 30)
+    holder.kill()
+    holder.wait()
+    with tr._lock(timeout=1, poll=0.1):               # a dead run never blocks the next one
+        pass
+
+
+def test_default_lock_limit_is_ten_minutes():
+    assert tr.LOCK_TIMEOUT == 600

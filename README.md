@@ -107,7 +107,8 @@ Saving is safe: each save writes a temp file, checks it, keeps a dated copy of t
 `nfl-app-state/track_record_backups/`, then swaps the new one in. A save never drops a saved game.
 If the file is damaged, missing while dated copies exist, or has lost games that its newest copy
 has, the run writes nothing, exits with code 2 and logs why in `nfl-app-state/track_record_problems.log`.
-The rest of the daily refresh carries on. To recover, check the newest file in `track_record_backups/`
+Only one run works at a time; a run that waits more than 10 minutes for another gives up, writes
+nothing, logs it and exits with code 3. The rest of the daily refresh carries on either way. To recover, check the newest file in `track_record_backups/`
 and copy it back as `track_record.csv`.
 
 ## Visit counter (private)

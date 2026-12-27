@@ -88,6 +88,14 @@ WSGI file, which makes PythonAnywhere reload the site. It runs as a daily task o
 `bash /home/benjimeier/nfl-app/refresh.sh`. Its output is in the task's log file on that tab.
 If you rename the web app, update the `WSGI=` line at the top of `refresh.sh`.
 
+### Live track record
+After the data download, `refresh.sh` runs `python track_record.py`. It saves our spread, total and
+the book's line for every game that hasn't kicked off yet to `data/track_record.csv`, and grades
+saved games once they're final. A row keeps updating until kickoff and is never changed after it.
+A game that started before it was saved is skipped, not backfilled. `python track_record.py --summary`
+prints the record. **Never delete this file**: it's the only proof of what we said before kickoff,
+and it can't be rebuilt. Back it up before replacing `data/`.
+
 ## How the numbers work
 - **Weaknesses** are categories where the team ranks in the bottom third of the league
   (always at least its 3 worst). **Strengths** are top-third categories.

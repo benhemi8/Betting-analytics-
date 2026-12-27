@@ -1,0 +1,184 @@
+"""Live track record: our numbers and the book's line, saved before kickoff and graded after.
+
+    python track_record.py            # snapshot games not yet started, then grade finished ones
+    python track_record.py --summary  # print the record so far
+
+Rules
+- A game is saved only while its kickoff is still in the future. A game that has already started
+  and was never saved is skipped, never backfilled.
+- Until kickoff, each run replaces that game's saved row with fresh numbers, so the row ends up as
+  the last one taken before kickoff. From kickoff on, the saved numbers are never changed again.
+- Once the final score is in, the grading columns are filled in. Grading only adds columns; it
+  never touches the saved numbers.
+- Our pick is the side of the saved line our number falls on. A game where our number equals the
+  line has no pick. A result landing exactly on the line is a push.
+
+The file is data/track_record.csv. It is the only record of what we said before kickoff, so it is
+kept out of git (a deploy must never overwrite it) and must never be deleted or rebuilt from scratch.
+"""
+import argparse
+import datetime
+import hashlib
+import os
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+
+import line_model as lm
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(HERE, "data")
+PATH = os.path.join(DATA_DIR, "track_record.csv")
+EASTERN = ZoneInfo("America/New_York")
+
+SAVED = ["game_id", "season", "week", "kickoff_utc", "saved_utc", "model_version", "home", "away",
+         "spread_line", "total_line", "our_margin", "our_total", "home_win_prob", "blend_margin", "blend_total",
+         "spread_pick", "total_pick"]
+GRADED = ["final_margin", "final_total", "spread_result", "total_result", "graded_utc"]
+COLUMNS = SAVED + GRADED
+
+
+def _now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def _iso(t):
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def model_version():
+    """Short hash of the model code and weights, so a change to the model shows in every row after it."""
+    h = hashlib.sha256()
+    for name in ("line_model.py", "line_model.json"):
+        with open(os.path.join(HERE, name), "rb") as f:
+            h.update(f.read())
+    return h.hexdigest()[:10]
+
+
+def kickoffs():
+    """game_id -> kickoff time in UTC, from schedule.csv (gameday and gametime are US Eastern)."""
+    s = pd.read_csv(os.path.join(DATA_DIR, "schedule.csv"), usecols=["game_id", "gameday", "gametime"])
+    out = {}
+    for r in s.itertuples():
+        try:
+            local = datetime.datetime.strptime(f"{r.gameday} {r.gametime}", "%Y-%m-%d %H:%M")
+        except (TypeError, ValueError):
+            continue  # no kickoff time yet: can't prove it hasn't started, so don't save it
+        out[r.game_id] = local.replace(tzinfo=EASTERN).astimezone(datetime.timezone.utc)
+    return out
+
+
+def load():
+    if not os.path.exists(PATH):
+        return pd.DataFrame(columns=COLUMNS)
+    text = ["game_id", "kickoff_utc", "saved_utc", "model_version", "home", "away", "spread_pick", "total_pick",
+            "spread_result", "total_result", "graded_utc"]
+    return pd.read_csv(PATH, dtype={c: object for c in text})
+
+
+def save(d):
+    tmp = PATH + ".tmp"
+    d[COLUMNS].sort_values(["kickoff_utc", "game_id"]).to_csv(tmp, index=False)
+    os.replace(tmp, PATH)  # never leave a half-written file behind
+
+
+def _pick(ours, line, sides):
+    if pd.isna(ours) or pd.isna(line) or ours == line:
+        return None
+    return sides[0] if ours > line else sides[1]
+
+
+def snapshot(now=None, pbp=None, games=None):
+    """Save our numbers for every game that hasn't kicked off yet. Returns the game_ids saved."""
+    now = now or _now()
+    ko = kickoffs()
+    if pbp is None or games is None:
+        pbp, games = lm._app_inputs()
+    upcoming = games[games["result"].isna() & games["game_id"].map(lambda g: g in ko and ko[g] > now)]
+    if upcoming.empty:
+        return []
+    d = load()
+    frozen = set(d.loc[pd.to_datetime(d["kickoff_utc"], utc=True) <= now, "game_id"]) if len(d) else set()
+    version, rows = model_version(), []
+    for (season, week), _ in upcoming.groupby(["season", "week"]):
+        for p in lm.week_predictions(int(season), int(week), pbp, games):
+            gid = p["game_id"]
+            if gid not in set(upcoming["game_id"]) or gid in frozen:
+                continue
+            rows.append(dict(game_id=gid, season=int(season), week=int(week), kickoff_utc=_iso(ko[gid]),
+                             saved_utc=_iso(now), model_version=version, home=p["home"], away=p["away"],
+                             spread_line=p.get("spread_line"), total_line=p.get("total_line"),
+                             our_margin=round(p["margin"], 2), our_total=round(p["total"], 2),
+                             home_win_prob=round(p["home_win_prob"], 3),
+                             blend_margin=round(p["blend_margin"], 2) if "blend_margin" in p else None,
+                             blend_total=round(p["blend_total"], 2) if "blend_total" in p else None,
+                             spread_pick=_pick(p["margin"], p.get("spread_line"), ("home", "away")),
+                             total_pick=_pick(p["total"], p.get("total_line"), ("over", "under"))))
+    if not rows:
+        return []
+    new = pd.DataFrame(rows)
+    keep = d[~d["game_id"].isin(new["game_id"])] if len(d) else d
+    save(pd.concat([keep, new], ignore_index=True).reindex(columns=COLUMNS))
+    return list(new["game_id"])
+
+
+def _grade(pick, actual, line, sides):
+    if pd.isna(pick) or pd.isna(actual) or pd.isna(line):
+        return None
+    if actual == line:
+        return "push"
+    return "win" if (actual > line) == (pick == sides[0]) else "loss"
+
+
+def grade(now=None, games=None):
+    """Fill in final scores and win/loss/push for saved games that are now final. Returns game_ids graded."""
+    now = now or _now()
+    d = load()
+    if d.empty:
+        return []
+    if games is None:
+        games = lm._app_inputs()[1]
+    finals = games.set_index("game_id")[["result", "total"]].dropna()
+    todo = d["final_margin"].isna() & d["game_id"].isin(finals.index)
+    for i in d.index[todo]:
+        f = finals.loc[d.at[i, "game_id"]]
+        d.at[i, "final_margin"], d.at[i, "final_total"] = float(f["result"]), float(f["total"])
+        d.at[i, "spread_result"] = _grade(d.at[i, "spread_pick"], f["result"], d.at[i, "spread_line"], ("home", "away"))
+        d.at[i, "total_result"] = _grade(d.at[i, "total_pick"], f["total"], d.at[i, "total_line"], ("over", "under"))
+        d.at[i, "graded_utc"] = _iso(now)
+    if todo.any():
+        save(d)
+    return list(d.loc[todo, "game_id"])
+
+
+def summary(d=None):
+    """Wins, losses and pushes so far, for spreads and totals, plus average miss vs the line's."""
+    d = load() if d is None else d
+    out = {}
+    for kind, res, ours, line, final in (("spread", "spread_result", "our_margin", "spread_line", "final_margin"),
+                                         ("total", "total_result", "our_total", "total_line", "final_total")):
+        g = d[d[final].notna()] if len(d) else d
+        r = g[res].value_counts() if len(g) else pd.Series(dtype=int)
+        w, l, p = int(r.get("win", 0)), int(r.get("loss", 0)), int(r.get("push", 0))
+        out[kind] = dict(graded=len(g), wins=w, losses=l, pushes=p,
+                         win_pct=round(100 * w / (w + l), 1) if w + l else None,
+                         our_avg_miss=round(float((g[final] - g[ours]).abs().mean()), 2) if len(g) else None,
+                         line_avg_miss=round(float((g[final] - g[line]).abs().mean()), 2) if len(g) else None)
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--summary", action="store_true")
+    args = ap.parse_args(argv)
+    if args.summary:
+        print(summary())
+        return
+    saved = snapshot()
+    graded = grade()
+    print(f"track record: saved {len(saved)} upcoming games, graded {len(graded)} finished games")
+
+
+if __name__ == "__main__":
+    main()

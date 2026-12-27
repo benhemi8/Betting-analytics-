@@ -50,6 +50,9 @@ LINE_GROUPS = {
 }
 LINE_SEEN = [f"{k}_seen_utc" for k in LINE_GROUPS]
 SNAPSHOT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "line_snapshots")
+ROSTER_URL = "https://github.com/nflverse/nflverse-data/releases/download/rosters/roster_{season}.csv"
+ROSTER_KEEP = ["season", "gsis_id", "full_name", "team", "position", "depth_chart_position"]
+ROSTER_MIN_ROWS = 1000  # a real season roster has ~3,000 players; fewer means a broken download
 INJURY_URL = "https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_{season}.csv"
 INJURY_KEEP = ["season", "game_type", "team", "week", "gsis_id", "position", "full_name",
                "report_primary_injury", "report_status", "practice_primary_injury", "practice_status",
@@ -204,6 +207,44 @@ def fetch_injuries(seasons):
     return weeks
 
 
+def fetch_rosters(seasons):
+    """Player positions per season (nflverse rosters) -> data/rosters.csv.gz, for stats allowed by position.
+
+    A season whose download fails or looks wrong keeps the rows we already had for it, so a bad
+    refresh never empties the file. The file is replaced in one step, never left half-written.
+    Returns {season: "new" | "kept" | "missing"}.
+    """
+    print("Downloading rosters...")
+    path = os.path.join(DATA_DIR, "rosters.csv.gz")
+    old = pd.read_csv(path) if os.path.exists(path) else pd.DataFrame(columns=ROSTER_KEEP)
+    frames, result = [], {}
+    for season in seasons:
+        try:
+            resp = requests.get(ROSTER_URL.format(season=season), timeout=120)
+            resp.raise_for_status()
+            d = pd.read_csv(io.BytesIO(resp.content))
+            missing = set(ROSTER_KEEP) - set(d.columns)
+            if missing or len(d) < ROSTER_MIN_ROWS:
+                raise ValueError(f"{len(d)} rows, missing columns {sorted(missing)}")
+            d = d[ROSTER_KEEP].dropna(subset=["gsis_id"]).drop_duplicates(["season", "gsis_id"], keep="last")
+            frames.append(d)
+            result[season] = "new"
+        except Exception as e:  # noqa: BLE001 - keep what we have
+            prev = old[old["season"] == season]
+            print(f"  roster {season} download failed ({e}); keeping {len(prev)} saved rows")
+            frames.append(prev)
+            result[season] = "kept" if len(prev) else "missing"
+    others = old[~old["season"].isin(seasons)]  # seasons not refreshed this time stay as they were
+    out = pd.concat([others, *frames], ignore_index=True)
+    if out.empty:
+        return result
+    tmp = path + ".tmp"
+    out.sort_values(["season", "gsis_id"]).to_csv(tmp, index=False, compression="gzip")
+    os.replace(tmp, path)
+    print(f"  saved {len(out):,} roster rows {result}")
+    return result
+
+
 def kickoff_utc(row):
     from zoneinfo import ZoneInfo
     local = datetime.datetime.strptime(f"{row['gameday']} {row['gametime']}", "%Y-%m-%d %H:%M")
@@ -302,6 +343,7 @@ def main(argv):
     except Exception as e:  # noqa: BLE001 - keep the rest of the refresh even if injuries fail
         print(f"  injury download failed: {e}")
         injury_weeks = None
+    fetch_rosters(on_disk)  # never raises: a failed season keeps its saved rows
     write_status(on_disk, injury_weeks)
 
 

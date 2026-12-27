@@ -202,25 +202,29 @@ def stale_line(d, kind):
     return (saved - seen > STALE_LINE).fillna(False).astype(bool)
 
 
+def _tally(g, res, ours, line, final):
+    r = g[res].value_counts() if len(g) else pd.Series(dtype=int)
+    w, l, p = int(r.get("win", 0)), int(r.get("loss", 0)), int(r.get("push", 0))
+    return dict(graded=len(g), wins=w, losses=l, pushes=p,
+                win_pct=round(100 * w / (w + l), 1) if w + l else None,
+                our_avg_miss=round(float((g[final] - g[ours]).abs().mean()), 2) if len(g) else None,
+                line_avg_miss=round(float((g[final] - g[line]).abs().mean()), 2) if len(g) else None)
+
+
 def summary(d=None):
     """Wins, losses and pushes so far, for spreads and totals, plus average miss vs the line's.
 
-    Games saved on an old line (stale_line) are left out of the record and counted in
-    <kind>_on_old_lines instead, so a line the source had dropped is never passed off as current."""
+    Games saved on an old line (stale_line) are left out of the main record and shown, with their own
+    wins and losses, under <kind>_on_old_lines, so a line the source had dropped is never passed off
+    as current and nothing is hidden."""
     d = load() if d is None else d
     out = {}
     for kind, res, ours, line, final in (("spread", "spread_result", "our_margin", "spread_line", "final_margin"),
                                          ("total", "total_result", "our_total", "total_line", "final_total")):
         g = d[d[final].notna()] if len(d) else d
         old = stale_line(g, kind) if len(g) else pd.Series(dtype=bool)
-        out[f"{kind}_on_old_lines"] = int(old.sum())
-        g = g[~old] if len(g) else g
-        r = g[res].value_counts() if len(g) else pd.Series(dtype=int)
-        w, l, p = int(r.get("win", 0)), int(r.get("loss", 0)), int(r.get("push", 0))
-        out[kind] = dict(graded=len(g), wins=w, losses=l, pushes=p,
-                         win_pct=round(100 * w / (w + l), 1) if w + l else None,
-                         our_avg_miss=round(float((g[final] - g[ours]).abs().mean()), 2) if len(g) else None,
-                         line_avg_miss=round(float((g[final] - g[line]).abs().mean()), 2) if len(g) else None)
+        out[kind] = _tally(g[~old] if len(g) else g, res, ours, line, final)
+        out[f"{kind}_on_old_lines"] = _tally(g[old] if len(g) else g, res, ours, line, final)
     return out
 
 

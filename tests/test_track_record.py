@@ -151,8 +151,9 @@ def test_line_seen_time_is_saved_and_old_lines_are_kept_out_of_the_record(env):
     assert d.loc["g2", "spread_seen_utc"] == "2026-12-25T10:00:00Z"
     tr.grade(now=at(23), games=games({"g1": (7.0, 50.0), "g2": (-7.0, 50.0)}))
     s = tr.summary()
-    assert s["spread"]["graded"] == 1 and s["spread_on_old_lines"] == 1    # g2 graded, but not in the record
-    assert s["total"]["graded"] == 2 and s["total_on_old_lines"] == 0
+    assert s["spread"]["graded"] == 1                                       # g2 graded, but not in the main record
+    assert s["spread_on_old_lines"]["graded"] == 1 and s["spread_on_old_lines"]["wins"] == 1   # shown apart
+    assert s["total"]["graded"] == 2 and s["total_on_old_lines"]["graded"] == 0
     assert tr.load().set_index("game_id").loc["g2", "spread_result"] == "win"  # still graded, never hidden
 
 

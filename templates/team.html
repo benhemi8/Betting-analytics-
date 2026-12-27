@@ -23,6 +23,15 @@
     {% for a, info in TEAMS|dictsort(by='value') %}<option value="{{ a }}" {% if a == abbr %}selected{% endif %}>{{ info[0] }}</option>{% endfor %}
   </select>
   <a class="chip-glass btn-link" href="{{ url_for('matchup', away=abbr, season=season) }}">⇄ Matchup</a>
+  <form class="fav-form" method="post" action="{{ url_for('favorite') }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    {% if fav == abbr %}
+    <span class="fav-on">Your team</span>
+    <button class="fav-btn quiet" type="submit" name="team" value="">Remove</button>
+    {% else %}
+    <button class="fav-btn" type="submit" name="team" value="{{ abbr }}">{{ 'Make this my team instead' if fav else 'Make this my team' }}</button>
+    {% endif %}
+  </form>
   </div>
 </section>
 

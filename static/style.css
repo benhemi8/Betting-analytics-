@@ -807,7 +807,6 @@ section.block { margin-top: 48px; }
 .slate th.news { text-align: left; vertical-align: bottom; padding-bottom: 7px; }
 .slate td.news { font-size: 0.95rem; line-height: 1.7; min-width: 220px; }
 .slate td.news small { color: var(--pencil); font-size: 0.8rem; }
-.book td.diff { font-variation-settings: normal; font-size: 1rem; font-weight: 400; color: var(--pencil); }
 .record { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 14px; }
 .record h3 { margin: 0 0 4px; }
 .record p { margin: 0; color: var(--pencil); max-width: 62ch; }
@@ -840,7 +839,6 @@ section.block { margin-top: 48px; }
   .book th:first-child, .book td:first-child { width: 24%; padding-left: 10px; }
   .book td { font-size: 1.1rem; overflow-wrap: anywhere; }
   .book td:first-child { font-size: 0.9rem; }
-  .book td.diff { font-size: 0.85rem; }
   .book th { font-size: 0.78rem; }
 }
 .number > * { min-width: 0; }
@@ -982,6 +980,19 @@ section.block { margin-top: 48px; }
 /* "Linework" carries the wordmark; "Analytics" sits beside it lighter, so the full name fits a 360 px header. */
 .brand { gap: 0; white-space: nowrap; }
 .brand-rest { font-weight: 500; color: var(--pencil); margin-left: 0.28em; }
+
+/* Favorite team: one cookie, no account */
+.fav-form { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.fav-btn { font: inherit; font-size: 0.9rem; font-weight: 600; padding: 6px 12px; border: 1.5px solid var(--ink); background: var(--sheet); color: var(--ink); cursor: pointer; }
+.fav-btn:hover { background: var(--ink); color: var(--sheet); }
+.fav-btn.quiet { border-color: var(--rule); font-weight: 500; color: var(--pencil); }
+.fav-btn.quiet:hover { background: var(--paper); color: var(--ink); border-color: var(--ink); }
+.fav-on { font-weight: 700; box-shadow: inset 0 -3px 0 var(--ink); padding-bottom: 2px; }
+.fav-pin { margin: 0 0 22px; }
+.fav-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.fav-head h2 { margin: 0; font-size: 1.2rem; }
+.fav-head form { display: flex; align-items: baseline; gap: 12px; margin: 0; font-size: 0.9rem; }
+.fav-head .fav-btn { padding: 3px 10px; font-size: 0.85rem; }
 
 /* Game rows: the whole row opens the matchup, and a small arrow says so. */
 .slate tbody tr:not(.dayrow) { position: relative; }

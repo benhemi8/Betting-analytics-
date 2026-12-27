@@ -155,3 +155,23 @@ def test_skill_share_is_high_on_real_data():
     from nfl_stats import load_pbp
     share = abp.skill_share(abp.player_plays(load_pbp(2026), 2026))
     assert share > abp.MIN_SKILL_SHARE
+
+
+def test_renaming_only_fullbacks_means_not_available(data, monkeypatch):
+    """Fullbacks are too few for the share guard, so a rename of just "FB" must be caught on its own."""
+    renamed = pd.DataFrame(dict(season=2026, gsis_id=["te1", "rb1", "fb1", "wr1"],
+                                position=["TE", "RB", "Fullback", "WR"]))
+    monkeypatch.setattr(a, "_rosters", lambda stamp: renamed)
+    a.allowed.cache_clear()
+    assert a.allowed(2026).empty and a.team_allowed(2026, "KC") == {}
+
+
+def test_known_non_skill_positions_do_not_block(data, monkeypatch):
+    roster = pd.DataFrame(dict(season=2026, gsis_id=["te1", "rb1", "fb1", "wr1", "qb1"],
+                               position=["TE", "RB", "FB", "WR", "QB"]))
+    plays = pd.concat([a.load_pbp(2026), pd.DataFrame([_play("KC", "g1", "run", "qb1", 5)])], ignore_index=True)
+    monkeypatch.setattr(a, "_rosters", lambda stamp: roster)
+    monkeypatch.setattr(a, "load_pbp", lambda season: plays)
+    a.allowed.cache_clear()
+    kc = a.team_allowed(2026, "KC")
+    assert kc["RB"]["rush_yards_total"] == 10  # QB scramble ignored, fullback still counted

@@ -2,6 +2,7 @@
 import functools
 import hashlib
 import os
+from urllib.parse import urlsplit
 
 import pandas as pd
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
@@ -74,7 +75,7 @@ def helpers():
 
     return dict(fmt=fmt, TEAMS=ns.TEAMS, rank_cls=rank_cls, initials=initials, team_color=team_color,
                 COND_ICONS=COND_ICONS, kickoff=sc.kickoff_label, week_label=sc.week_label,
-                week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND,
+                week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND, fav=favorite_team(),
                 SITE_URL=settings.SITE_URL, DESCRIPTION=settings.DESCRIPTION)
 
 
@@ -94,11 +95,60 @@ def best_worst(rows):
     return best["condition"], worst["condition"]
 
 
+# Favorite team, remembered without an account: one cookie holding a team abbreviation, set by the server.
+# No Domain attribute, so it belongs only to the host that set it (www.lineworka.com through the Cloudflare
+# Worker, or the pythonanywhere.com address). HttpOnly because only the server reads it.
+FAV_COOKIE = "fav_team"
+FAV_MAX_AGE = 400 * 24 * 3600  # about 13 months, the longest browsers keep a cookie
+
+
+def favorite_team():
+    """The visitor's saved team, or None. Anything that isn't a team abbreviation is ignored."""
+    v = (request.cookies.get(FAV_COOKIE) or "").upper()
+    return v if v in ns.TEAMS else None
+
+
+def _safe_next(target, fallback):
+    """Only same-site paths, so the form can't be used to send people elsewhere.
+
+    Browsers drop tabs and newlines from URLs ("/\t/evil.com" becomes "//evil.com"), and a newline can't go in a
+    header at all, so any control character or space is refused before the path is checked."""
+    if (not target or not target.startswith("/") or target.startswith("//") or "\\" in target
+            or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in target)):
+        return fallback
+    parts = urlsplit(target)
+    if parts.scheme or parts.netloc or not parts.path.startswith("/") or parts.path.startswith("//"):
+        return fallback
+    return target
+
+
+@app.route("/favorite", methods=["POST"])
+def favorite():
+    team = request.form.get("team", "").upper()
+    resp = redirect(_safe_next(request.form.get("next"), url_for("games")), code=303)
+    secure = request.is_secure or request.headers.get("X-Forwarded-Proto", "").lower() == "https"
+    if team in ns.TEAMS:
+        resp.set_cookie(FAV_COOKIE, team, max_age=FAV_MAX_AGE, path="/", secure=secure, httponly=True, samesite="Lax")
+    else:  # an empty or unknown team clears it
+        resp.delete_cookie(FAV_COOKIE, path="/", secure=secure, httponly=True, samesite="Lax")
+    return resp
+
+
+@app.after_request
+def _vary_on_cookie(resp):
+    """Pages now differ by the favorite-team cookie, so no shared cache may hand one visitor's page to another."""
+    if resp.mimetype == "text/html":
+        resp.vary.add("Cookie")
+        if "Cache-Control" not in resp.headers:
+            resp.headers["Cache-Control"] = "private, max-age=0"
+    return resp
+
 
 @app.route("/favicon.ico")
 def favicon():
     """Browsers ask for /favicon.ico on their own, whatever the page links to."""
     return app.send_static_file("favicon.ico")
+
 
 @app.route("/teams")
 def index():
@@ -110,7 +160,7 @@ def index():
         rows = [dict(t.loc[x].to_dict(), team=x) for x in teams if x in t.index]
         rows.sort(key=lambda r: ((r["wins"] + 0.5 * r["ties"]) / max(r["gp"], 1), r["pf"] - r["pa"]), reverse=True)
         divisions[div] = rows
-    return render_template("index.html", season=season, seasons=seasons, table=table, divisions=divisions,
+    return render_template("index.html", season=season, seasons=seasons, table=table, best=best_record(table), divisions=divisions,
                            leaders=ns.league_leaders(season, n=5), week=ns.last_week(season), active="teams")
 
 
@@ -207,12 +257,25 @@ def _team_defense(season, abbr):
                 zones=ns.team_zones(season, abbr), drive_mix=ns.team_drive_mix(season, abbr))
 
 
-def _next_game(season, abbr):
-    for w in sc.upcoming_weeks(season)[:1]:
+def _next_game(season, abbr, now=None):
+    """The team's next game that hasn't kicked off yet (a game in progress is not "next")."""
+    for w in sc.upcoming_weeks(season):
         for g in sc.week_games(season, w):
-            if abbr in (g["home_team"], g["away_team"]):
+            if abbr in (g["home_team"], g["away_team"]) and sc.game_state(g, now) == "upcoming":
                 return g
     return None
+
+
+def best_record(table):
+    """Teams with the best win rate (a tie counts as half a win), most wins first. Several when level."""
+    def rate(r):
+        gp = r["wins"] + r["losses"] + r["ties"]
+        return (r["wins"] + 0.5 * r["ties"]) / gp if gp else 0.0
+    rows = sorted(table, key=lambda r: (-rate(r), -r["wins"], r["team"]))
+    if not rows:
+        return []
+    top = rate(rows[0])
+    return [r for r in rows if rate(r) == top]
 
 
 def _tally(rows, key):
@@ -263,12 +326,9 @@ def _side_by_side(season, a, b):
                 top_a=ns.top_performers(season, a), top_b=ns.top_performers(season, b))
 
 
-def _started(g):
-    """True once a game has a score, or its day has passed (scores arrive with the next morning's refresh)."""
-    if not pd.isna(g["home_score"]):
-        return True
-    today = pd.Timestamp.now(tz="America/New_York").strftime("%Y-%m-%d")
-    return str(g.get("gameday", "")) < today
+def _started(g, now=None):
+    """True once a game has kicked off (or has a score). Scores arrive with the next morning's refresh."""
+    return sc.game_state(g, now) != "upcoming"
 
 
 def _game_card(season, g):
@@ -278,7 +338,7 @@ def _game_card(season, g):
     t = ns.team_table(season)
     if g["home_team"] in t.index and g["away_team"] in t.index:
         pred = our.week(season, g["week"]).get((g["away_team"], g["home_team"]))
-    return dict(g=g, wx=wx, pred=pred, neutral=neutral, lv=line_view(g, pred), done=_started(g),
+    return dict(g=g, wx=wx, pred=pred, neutral=neutral, lv=line_view(g, pred), done=_started(g), state=sc.game_state(g),
                 home=t.loc[g["home_team"]].to_dict() if g["home_team"] in t.index else None,
                 away=t.loc[g["away_team"]].to_dict() if g["away_team"] in t.index else None)
 
@@ -293,18 +353,20 @@ def _fmt_spread(team, line):
 def line_view(g, pred):
     """The book's spread and total next to ours.
 
-    Our spread and total are the model's numbers to one decimal (what the tested record graded), and
-    the difference is worked out from those same shown numbers, so the table always adds up. The score
-    is the same prediction rounded to whole points. We show no "side" to bet: in testing the model did
-    not beat the closing line (see settings.MODEL_TEST).
+    Our spread and total are the model's numbers to one decimal (what the tested record graded). The
+    score is the same prediction to one decimal too: rounded to whole points, a 0.2-point margin showed
+    as a tie next to "51%", which read as a contradiction. Rounding is monotonic, so the team with the
+    higher shown score is never the one the win chance makes the underdog. We show no "side" to bet
+    and no difference from the book: in testing the model did not beat the closing line (see
+    settings.MODEL_TEST). gap and tgap stay in the data for tests and tools, not for display.
     """
     if not pred:
         return None
     margin = round(pred["margin"], 1)  # home minus away
     our_total = round(pred["total"], 1)
     home, away = g["home_team"], g["away_team"]
-    out = dict(home_pts=int(round((pred["total"] + pred["margin"]) / 2)),
-               away_pts=int(round((pred["total"] - pred["margin"]) / 2)), p_home=pred["p_home"],
+    out = dict(home_pts=round((pred["total"] + pred["margin"]) / 2, 1),
+               away_pts=round((pred["total"] - pred["margin"]) / 2, 1), p_home=pred["p_home"],
                ours=_fmt_spread(home if margin > 0 else away, -abs(margin)) if margin else "Even",
                our_total=our_total, book=None, total=None, gap=None, tgap=None)
     # The book's line the model was graded against (lines_history), else the schedule's.
@@ -391,7 +453,9 @@ def games():
     days = {}
     for c in left:
         days.setdefault(c["g"]["gameday"], []).append(c)
-    return render_template("games.html", weeks=weeks[:6], week=week, cards=cards, days=days, left=left,
+    fav = favorite_team()
+    fav_card = next((c for c in cards if fav in (c["g"]["home_team"], c["g"]["away_team"])), None) if fav else None
+    return render_template("games.html", weeks=weeks[:6], week=week, cards=cards, days=days, left=left, fav_card=fav_card,
                            done=[c for c in cards if c["done"]], flagged=[c for c in left if c["key_out"]],
                            reports_out=any(r is not None for r in reports.values()),
                            missing=_missing_files(), test=settings.MODEL_TEST, **common)
@@ -519,6 +583,8 @@ def matchup():
     t = ns.team_table(season)
     home = request.args.get("home", "").upper()
     away = request.args.get("away", "").upper()
+    if not home and not away and favorite_team() in t.index:
+        away = favorite_team()  # no teams picked: open the visitor's team's next game
     if away in t.index and (home not in t.index or home == away):
         # Only one team picked: use its next game, or the best other team.
         g = _next_game(season, away)

@@ -10,7 +10,7 @@
   {% set g, lv = c.g, c.lv %}
   {% set scored = g.home_score == g.home_score and g.home_score is not none %}
   <tr class="{{ 'done' if c.done }}{{ ' has-hl' if c.key_out }}">
-    <td class="t">{% if scored %}Final{% elif c.done %}Score pending{% else %}{{ kickoff(g).split('·')[-1]|replace(' ET', '')|trim }}{% endif %}</td>
+    <td class="t">{% if scored %}Final{% elif c.state == 'in_progress' %}In progress{% elif c.done %}Final, score pending{% else %}{{ kickoff(g).split('·')[-1]|replace(' ET', '')|trim }}{% endif %}</td>
     <td class="game"><a href="{{ url_for('matchup', home=g.home_team, away=g.away_team, season=season) }}">
       {%- for abbr, r in [(g.away_team, c.away), (g.home_team, c.home)] -%}
       {% if not loop.first %}<span class="at">at</span>{% endif %}<span class="chip" style="background: {{ team_color(abbr) }}"></span><span class="tm">{{ abbr }}</span>
@@ -60,6 +60,20 @@
   </div>
 </div>
 
+{% if fav %}
+<section class="fav-pin" aria-label="Your team">
+  <div class="fav-head">
+    <h2>Your team: {{ TEAMS[fav][0] }}</h2>
+    <form method="post" action="{{ url_for('favorite') }}"><input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}"><a href="{{ url_for('index', season=season) }}">Change</a><button class="fav-btn quiet" type="submit" name="team" value="">Remove</button></form>
+  </div>
+  {% if fav_card %}
+  <table class="slate">{{ thead() }}<tbody>{{ row(fav_card, 0) }}</tbody></table>
+  {% else %}
+  <p class="hint">{{ TEAMS[fav][0] }} {{ 'have' if TEAMS[fav][0].endswith('s') else 'has' }} no game {{ 'in ' ~ week_label(week) if week else 'left this season' }}. <a href="{{ url_for('team', abbr=fav, season=season) }}">Open the team page</a>.</p>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if left %}
 <table class="slate" id="slate">
   {{ thead() }}
@@ -70,12 +84,12 @@
   {% endfor %}
   </tbody>
 </table>
-<p class="slate-note">Book lines are the consensus line from nflverse. Our numbers are the model's margin and total, using games played before this week. Injury reports are the teams' official reports for this week's games. Open a game for the full matchup and every listed injury.</p>
+<p class="slate-note">Book lines are the consensus line from nflverse. Our numbers are the model's margin and total, using games played before this week. Injury reports are the teams' official reports for this week's games. Open a game for the full matchup and every listed injury.{% if not fav %} To see one team's game first every time, open its team page and tap "Make this my team". It's saved on this device only, with no account.{% endif %}</p>
 {% endif %}
 
 {% if done %}
 <details class="earlier" {{ 'open' if not left }}>
-  <summary>Earlier this week: {{ done|length }} game{{ 's' if done|length != 1 }} played</summary>
+  <summary>Earlier this week: {{ done|length }} game{{ 's' if done|length != 1 }} started or played</summary>
   <table class="slate">{{ thead() }}<tbody>{% for c in done %}{{ row(c, 0) }}{% endfor %}</tbody></table>
 </details>
 {% endif %}

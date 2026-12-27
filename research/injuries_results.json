@@ -1,0 +1,95 @@
+{
+ "injured_players_matched_to_snap_counts_pct": 67.9,
+ "margin_tuning_2020_22": {
+  "without": {
+   "our_avg_miss": 10.105,
+   "blend_avg_miss": 9.785,
+   "line_avg_miss": 9.747,
+   "ats_pct": 51.8,
+   "injury_coefs": {}
+  },
+  "with_injuries": {
+   "our_avg_miss": 10.106,
+   "blend_avg_miss": 9.799,
+   "line_avg_miss": 9.747,
+   "ats_pct": 51.1,
+   "injury_coefs": {
+    "d_inj_ol": -0.16,
+    "d_inj_skill": -0.71,
+    "d_inj_dl": 0.94,
+    "d_inj_lb": -1.19,
+    "d_inj_db": -0.72,
+    "d_inj_qb": -1.25
+   }
+  }
+ },
+ "total_tuning_2020_22": {
+  "without": {
+   "our_avg_miss": 10.699,
+   "blend_avg_miss": 10.488,
+   "line_avg_miss": 10.507,
+   "ats_pct": 51.5,
+   "injury_coefs": {}
+  },
+  "with_injuries": {
+   "our_avg_miss": 10.719,
+   "blend_avg_miss": 10.496,
+   "line_avg_miss": 10.507,
+   "ats_pct": 51.1,
+   "injury_coefs": {
+    "s_inj_ol": 0.15,
+    "s_inj_skill": -0.37,
+    "s_inj_dl": -0.18,
+    "s_inj_lb": 0.73,
+    "s_inj_db": 0.46,
+    "s_inj_qb": -0.62
+   }
+  }
+ },
+ "margin_test_2023_on": {
+  "without": {
+   "our_avg_miss": 10.067,
+   "blend_avg_miss": 9.708,
+   "line_avg_miss": 9.669,
+   "ats_pct": 48.4,
+   "injury_coefs": {}
+  },
+  "with_injuries": {
+   "our_avg_miss": 10.041,
+   "blend_avg_miss": 9.699,
+   "line_avg_miss": 9.669,
+   "ats_pct": 48.8,
+   "injury_coefs": {
+    "d_inj_ol": -0.41,
+    "d_inj_skill": -1.22,
+    "d_inj_dl": 0.4,
+    "d_inj_lb": -1.02,
+    "d_inj_db": -0.73,
+    "d_inj_qb": -1.24
+   }
+  }
+ },
+ "total_test_2023_on": {
+  "without": {
+   "our_avg_miss": 10.421,
+   "blend_avg_miss": 10.184,
+   "line_avg_miss": 10.168,
+   "ats_pct": 50.6,
+   "injury_coefs": {}
+  },
+  "with_injuries": {
+   "our_avg_miss": 10.418,
+   "blend_avg_miss": 10.181,
+   "line_avg_miss": 10.168,
+   "ats_pct": 51.0,
+   "injury_coefs": {
+    "s_inj_ol": -0.16,
+    "s_inj_skill": -0.68,
+    "s_inj_dl": 0.14,
+    "s_inj_lb": 0.63,
+    "s_inj_db": 0.62,
+    "s_inj_qb": -1.13
+   }
+  }
+ }
+}

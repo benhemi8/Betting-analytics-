@@ -8,7 +8,7 @@ on:
       action:
         description: "deploy = release main to the live site; rollback = put back the site from before the last deploy; status = read-only report from the server"
         type: choice
-        options: [deploy, rollback, status, domain-status, domain-setup]
+        options: [deploy, rollback, status, refresh-setup, refresh-status, domain-status, domain-setup]
         default: deploy
       track_record_seed:
         description: "Optional, deploy only: gzip+base64 of a first track_record.csv for ~/nfl-app-state. Never overwrites one already there."

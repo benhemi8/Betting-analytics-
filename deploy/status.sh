@@ -15,6 +15,8 @@ ls -la "$STATE" 2>&1
 [ -f "$STATE/track_record.csv" ] && sha256sum "$STATE/track_record.csv"
 echo "-- track record summary"
 $PY track_record.py --summary 2>&1 || echo "(track record summary failed)"
+echo "-- data/status.json (scores_updated_utc is the last game-day refresh that found changes)"
+cat "$H/nfl-app/data/status.json" 2>&1 | head -c 1200; echo
 echo "-- visits, last 2 days"
 $PY visits.py --days 2 2>&1 || echo "(visit summary failed)"
 echo "STATUS OK $RID $(date -u)"

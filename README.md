@@ -90,6 +90,18 @@ WSGI file, which makes PythonAnywhere reload the site. It runs as a daily task o
 `bash /home/benjimeier/nfl-app/refresh.sh`. Its output is in the task's log file on that tab.
 If you rename the web app, update the `WSGI=` line at the top of `refresh.sh`.
 
+### Live track record
+After the data download, `refresh.sh` runs `python track_record.py`. It saves our spread, total and
+the book's line for every game that hasn't kicked off yet to `nfl-app-state/track_record.csv` beside
+the app folder (on PythonAnywhere `/home/benjimeier/nfl-app-state/`, so releases and rollbacks can't
+replace it), and grades
+saved games once they're final. A row keeps updating until 10 minutes before kickoff and is never changed after that.
+A game that started before it was saved is skipped, not backfilled. `python track_record.py --summary`
+prints the record. **Never delete this file**: it's the only proof of what we said before kickoff,
+and it can't be rebuilt. `NFL_APP_STATE` overrides the folder (same as the visit counter) and
+`TRACK_RECORD_PATH` the file. If an older `data/track_record.csv` exists and the state file doesn't,
+the first run copies it over.
+
 ## Visit counter (private)
 The site keeps running totals of page views per day (Eastern), by page and by where visitors came from, in
 `~/nfl-app-state/visits.sqlite3`, next to the app folder rather than in it. It stores no IP addresses, cookies,

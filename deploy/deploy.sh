@@ -30,13 +30,15 @@ TMP=$(mktemp -d)
 AUTH="Authorization: Token $PA_TOKEN"
 TASK_ID=""
 
-# api METHOD PATH [curl args...]: prints the response body; retries network errors and 5xx.
+# api METHOD PATH [curl args...]: prints the response body; retries network errors, 5xx and 429
+# (PythonAnywhere limits API calls per minute, and a release makes about 80 file calls).
 api() {
   local method=$1 path=$2 code=000 try
   shift 2
-  for try in 1 2 3 4 5; do
+  for try in 1 2 3 4 5 6; do
     code=$(curl -sS -o "$TMP/body" -w '%{http_code}' -X "$method" -H "$AUTH" "$@" "$API/$path" 2>"$TMP/err") || code=000
     if [[ $code =~ ^2 ]]; then cat "$TMP/body"; return 0; fi
+    if [[ $code == 429 ]]; then echo "PythonAnywhere API rate limit; waiting $((try * 15))s" >&2; sleep $((try * 15)); continue; fi
     if [[ $code =~ ^4 ]]; then break; fi
     sleep $((try * 3))
   done

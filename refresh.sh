@@ -9,7 +9,9 @@ SITE_URL=https://nflapp-benjimeier.pythonanywhere.com
 cd "$APP_DIR" || exit 1
 $PY -c "import pyarrow" 2>/dev/null || $PY -m pip install --user -q pyarrow
 $PY update_data.py || exit 1
-# Save our numbers for games not started yet and grade finished ones (data/track_record.csv).
+# Save our numbers for games not started yet and grade finished ones. The file lives outside the app
+# folder (~/nfl-app-state/track_record.csv) so releases and rollbacks can't replace it.
+mkdir -p "$HOME/nfl-app-state"
 $PY track_record.py || echo "Track record step failed"
 touch "$WSGI"  # touching the WSGI file makes PythonAnywhere reload the web app
 echo "Refreshed and reloaded at $(date -u)"

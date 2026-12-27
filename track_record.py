@@ -13,8 +13,9 @@ Rules
 - Our pick is the side of the saved line our number falls on. A game where our number equals the
   line has no pick. A result landing exactly on the line is a push.
 
-The file is data/track_record.csv. It is the only record of what we said before kickoff, so it is
-kept out of git (a deploy must never overwrite it) and must never be deleted or rebuilt from scratch.
+On the live site the file is ~/nfl-app-state/track_record.csv, outside the app folder, because
+releases and rollbacks replace the app folder (see PATH below). It is the only record of what we said
+before kickoff, so it is kept out of git and must never be deleted or rebuilt from scratch.
 """
 import argparse
 import datetime
@@ -29,7 +30,24 @@ import line_model as lm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "data")
-PATH = os.path.join(DATA_DIR, "track_record.csv")
+# Where the live file lives. Releases and rollbacks swap the whole app folder, data/ included, so on the
+# live site the file sits outside it, in ~/nfl-app-state/ (shared with the visit counter).
+#   1. TRACK_RECORD_PATH, if set (tests, one-off runs)
+#   2. $NFL_APP_STATE_DIR/track_record.csv, or ~/nfl-app-state/track_record.csv when that folder exists
+#   3. data/track_record.csv (local runs on a computer without ~/nfl-app-state)
+LEGACY_PATH = os.path.join(DATA_DIR, "track_record.csv")
+
+
+def _resolve_path():
+    if os.environ.get("TRACK_RECORD_PATH"):
+        return os.environ["TRACK_RECORD_PATH"]
+    state = os.environ.get("NFL_APP_STATE_DIR") or os.path.expanduser("~/nfl-app-state")
+    if os.path.isdir(state):
+        return os.path.join(state, "track_record.csv")
+    return LEGACY_PATH
+
+
+PATH = _resolve_path()
 EASTERN = ZoneInfo("America/New_York")
 
 SAVED = ["game_id", "season", "week", "kickoff_utc", "saved_utc", "model_version", "home", "away",
@@ -67,6 +85,15 @@ def kickoffs():
             continue  # no kickoff time yet: can't prove it hasn't started, so don't save it
         out[r.game_id] = local.replace(tzinfo=EASTERN).astimezone(datetime.timezone.utc)
     return out
+
+
+def adopt_legacy_file():
+    """First run with the state folder: copy an existing data/track_record.csv there (never overwrite)."""
+    if PATH != LEGACY_PATH and not os.path.exists(PATH) and os.path.exists(LEGACY_PATH):
+        import shutil
+        shutil.copy2(LEGACY_PATH, PATH)
+        return True
+    return False
 
 
 def load():
@@ -175,6 +202,9 @@ def main(argv=None):
     if args.summary:
         print(summary())
         return
+    if adopt_legacy_file():
+        print(f"track record: copied {LEGACY_PATH} to {PATH}")
+    print(f"track record file: {PATH}")
     saved = snapshot()
     graded = grade()
     print(f"track record: saved {len(saved)} upcoming games, graded {len(graded)} finished games")

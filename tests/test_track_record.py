@@ -77,3 +77,25 @@ def test_loss(env):
     d = tr.load().set_index("game_id")
     assert d.loc["g1", "spread_result"] == "loss" and d.loc["g1", "total_result"] == "loss"
     assert pd.isna(d.loc["g2", "final_margin"])
+
+
+def test_file_lives_in_state_folder_outside_the_app(tmp_path, monkeypatch):
+    monkeypatch.delenv("TRACK_RECORD_PATH", raising=False)
+    state = tmp_path / "nfl-app-state"
+    monkeypatch.setenv("NFL_APP_STATE_DIR", str(state))
+    assert tr._resolve_path() == tr.LEGACY_PATH          # no state folder: local fallback
+    state.mkdir()
+    assert tr._resolve_path() == str(state / "track_record.csv")
+    monkeypatch.setenv("TRACK_RECORD_PATH", str(tmp_path / "x.csv"))
+    assert tr._resolve_path() == str(tmp_path / "x.csv")  # explicit setting wins
+
+
+def test_old_data_file_is_copied_once_never_overwritten(tmp_path, monkeypatch):
+    old, new = tmp_path / "old.csv", tmp_path / "state" / "track_record.csv"
+    new.parent.mkdir()
+    old.write_text("game_id\nold\n")
+    monkeypatch.setattr(tr, "LEGACY_PATH", str(old))
+    monkeypatch.setattr(tr, "PATH", str(new))
+    assert tr.adopt_legacy_file() and new.read_text() == "game_id\nold\n"
+    new.write_text("game_id\nnewer\n")
+    assert not tr.adopt_legacy_file() and new.read_text() == "game_id\nnewer\n"

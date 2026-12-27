@@ -1,4 +1,4 @@
-"""NFL Team Analytics - Flask app (PythonAnywhere-ready)."""
+"""Linework - Flask app (PythonAnywhere-ready)."""
 import functools
 import hashlib
 import os

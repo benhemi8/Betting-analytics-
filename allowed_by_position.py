@@ -21,6 +21,9 @@ from nfl_stats import DATA_DIR, TEAMS, load_pbp
 GROUPS = ["RB", "WR", "TE"]
 GROUP_LABELS = {"RB": "Running backs", "WR": "Wide receivers", "TE": "Tight ends"}
 POSITION_GROUP = {"RB": "RB", "FB": "RB", "HB": "RB", "WR": "WR", "TE": "TE"}
+# If fewer targets than this go to players listed as RB, WR or TE, the roster's position names have
+# probably changed (say "WR" became "Wide Receiver"), so the numbers would be wrong zeros: treat as unavailable.
+MIN_SKILL_SHARE = 0.9
 PER_GAME = ["targets", "catches", "rec_yards", "rush_att", "rush_yards", "yards", "tds"]
 STAT_LABELS = {"targets": "Targets", "catches": "Catches", "rec_yards": "Receiving yards", "rush_att": "Carries",
                "rush_yards": "Rushing yards", "yards": "Total yards", "tds": "Touchdowns"}
@@ -74,12 +77,16 @@ def allowed(season):
 
     Columns: team, group, games, <stat>_total and <stat> (per game) for each of PER_GAME,
     <stat>_rank (1 = allows the least per game) and league_<stat> (average per game over all 32 defenses).
-    Empty when there is no roster for the season yet, so a page can say "not available" instead of zeros.
+    Empty when there is no roster for the season yet, or when under MIN_SKILL_SHARE of targets go to a
+    listed RB, WR or TE, so a page can say "not available" instead of showing zeros.
     """
     if positions(season).empty:
         return pd.DataFrame()
     df = load_pbp(season)
     plays = player_plays(df, season)
+    share = skill_share(plays)
+    if share is None or share < MIN_SKILL_SHARE:
+        return pd.DataFrame()
     games = df.dropna(subset=["defteam"]).groupby("defteam")["game_id"].nunique()
     plays = plays[plays["group"].isin(GROUPS) & plays["defteam"].isin(TEAMS)]
     plays["yards"] = plays["rec_yards"] + plays["rush_yards"]
@@ -108,3 +115,9 @@ def coverage(season):
     """Share of targets and carries whose player has a known position (should be close to 1.0)."""
     p = player_plays(load_pbp(season), season)
     return float((p["group"] != "unknown").mean()) if len(p) else None
+
+
+def skill_share(plays):
+    """Share of targets that went to a player listed as RB, WR or TE (normally above 99%)."""
+    t = plays[plays["targets"] == 1]
+    return float(t["group"].isin(GROUPS).mean()) if len(t) else None

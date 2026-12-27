@@ -1,13 +1,13 @@
-# NFL Team Analytics
+# Linework
 
-A Flask web app that shows, for every NFL team: weaknesses and strengths (league ranks),
+Linework is a Flask web app that shows, for every NFL team: weaknesses and strengths (league ranks),
 top performers, offensive stats, touchdowns this season, and performance by weather.
 
 Data comes from nflverse play-by-play (free, updated during the season). The app reads the
 small files in `data/`, so it never needs internet access while running.
 
 ## Pages
-The menu has four parts: **This week**, **Teams**, **Players** and **Insights**. Every page footer shows how far the data
+The menu has five parts: **This week**, **Teams**, **Players**, **Insights** and **Record**. Every page footer shows how far the data
 goes and when it last refreshed (a yellow banner appears if it hasn't refreshed for more than 3 days in season).
 
 - **This week** `/` (also `/games`) every game this week in one table: the book's spread and total with our number beside
@@ -17,14 +17,18 @@ goes and when it last refreshed (a yellow banner appears if it hasn't refreshed 
 - **Teams** `/teams` standings by division (or every stat in one sortable table) and league leaders.
   `/team/KC` has tabs: Overview (next game, key numbers, strengths and weaknesses), Players, Form (last 3 games vs
   season, opponent-adjusted), Defense (every defensive stat with ranks, where it gets beaten by pass depth and side
-  and by run gap, how opponents' drives end), Weather and Games (game log). Links can open a tab, e.g. `/team/KC#defense`.
+  and by run gap, what it allows to RBs, WRs and TEs, how opponents' drives end), Situations (by down and distance,
+  quarter and score), Weather and Games (game log). Links can open a tab, e.g. `/team/KC#defense`.
 - **Matchup** `/matchup?away=KC&home=BUF` one matchup: book vs our line, the injury report for both teams, then tabs for key matchups, stat by stat, players, weather and
   how the prediction is built. Add `cond=Snow` to try other weather or `neutral=1` for a neutral site.
 - **Players** `/players` leaders and every passer, runner and receiver; `/player/<id>` season stats, game-by-game
   chart, weather splits.
 - **Insights** `/trends` who's heating up or cooling off and rank over time for any stat; `/defense` every defense
-  compared (run vs pass chart, easiest to attack, most exploitable spots, full table); `/weather` league and team
-  results by condition.
+  compared (run vs pass chart, easiest to attack, most exploitable spots, full table); `/positions` yards each
+  defense allows per game to running backs, wide receivers and tight ends (`?group=RB|WR|TE`); `/weather` league and
+  team results by condition.
+- **Record** `/record` the live track record: our numbers and the book's line saved before each kickoff and graded
+  after, kept apart from the tested record (see `track_record.py`).
 
 Old links still work: `/upcoming`, `/predict` and `/compare` forward to Games and Matchup, and `/defense?team=KC`
 opens that team's Defense tab.

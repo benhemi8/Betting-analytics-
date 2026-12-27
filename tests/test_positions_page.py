@@ -79,3 +79,9 @@ def test_team_page_without_data_leaves_the_table_out(client, monkeypatch):
     monkeypatch.setattr(abp, "allowed", lambda season: pd.DataFrame())
     html = client.get("/team/KC").data.decode()
     assert "What they allow by position" not in html
+
+
+def test_footnote_matches_the_touchdown_rule(client, fake):
+    html = client.get("/positions").data.decode()
+    assert "A touchdown counts for the player who scored it." not in html
+    assert "can be missed" in html

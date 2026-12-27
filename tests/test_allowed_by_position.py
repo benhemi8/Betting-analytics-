@@ -129,3 +129,29 @@ def test_corrupt_saved_roster_file_and_failed_download_leave_the_file_alone(rost
     monkeypatch.setattr(u.requests, "get", down)
     assert u.fetch_rosters([2026]) == {2026: "missing"}
     assert (rosters_dir / "rosters.csv.gz").read_bytes() == b"not a gzip file"
+
+
+def test_renamed_roster_positions_mean_not_available(monkeypatch):
+    """If the roster's position names change (e.g. "WR" -> "Wide Receiver"), show nothing rather than zeros."""
+    import pandas as pd
+    import allowed_by_position as abp
+    abp.allowed.cache_clear()
+    real = abp._rosters
+
+    def renamed(stamp):
+        r = real(stamp).copy()
+        r["position"] = r["position"].replace({"WR": "Wide Receiver", "TE": "Tight End", "RB": "Running Back"})
+        return r
+    monkeypatch.setattr(abp, "_rosters", renamed)
+    try:
+        assert abp.allowed(2026).empty
+        assert abp.team_allowed(2026, "KC") == {}
+    finally:
+        abp.allowed.cache_clear()
+
+
+def test_skill_share_is_high_on_real_data():
+    import allowed_by_position as abp
+    from nfl_stats import load_pbp
+    share = abp.skill_share(abp.player_plays(load_pbp(2026), 2026))
+    assert share > abp.MIN_SKILL_SHARE

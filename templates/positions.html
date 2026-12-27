@@ -15,7 +15,7 @@
 </div>
 
 {% if not rows %}
-<p class="notice">Position numbers for {{ season }} aren't available yet. They need that season's roster, which the daily refresh downloads (or run <code>python update_data.py</code>).</p>
+<p class="notice">Position numbers for {{ season }} aren't available yet. They need that season's roster with its player positions, which the daily refresh downloads (or run <code>python update_data.py</code>).</p>
 {% else %}
 {% set lg = rows[0]['league_yards'] %}
 <section class="section pos-lead">
@@ -57,7 +57,7 @@
     </tbody>
     <tfoot><tr><td>League</td>{% for c in cols %}<td class="num{{ ' wide' if not loop.first and c != 'tds' }}">{{ n(rows[0]['league_' ~ c], 2 if c == 'tds' else 1) }}</td>{% if loop.first %}<td></td>{% endif %}{% endfor %}</tr></tfoot>
   </table>
-  <p class="small muted sit-foot">All numbers are per game. Most yards allowed first. Positions come from each team's roster, and fullbacks count as running backs. A touchdown counts for the player who scored it. Yards gained after a lateral aren't counted, which leaves out very little. On phones the table shows yards, rank and touchdowns; the rest is on wider screens.</p>
+  <p class="small muted sit-foot">All numbers are per game. Most yards allowed first. Positions come from each team's roster, and fullbacks count as running backs. Touchdowns count for the position of the player who scored; a rare score after a lateral or a teammate's fumble recovery can be missed. Yards gained after a lateral aren't counted, which leaves out very little. On phones the table shows yards, rank and touchdowns; the rest is on wider screens.</p>
 </section>
 {% endif %}
 {% endblock %}

@@ -1,0 +1,70 @@
+name: Deploy to PythonAnywhere
+
+# Runs only when started by hand from the Actions tab (on main), or as a read-only token check
+# on pull requests that change the deploy files. Nothing runs on an ordinary push.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "deploy = release main to the live site; rollback = put back the site from before the last deploy"
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+  pull_request:
+    paths:
+      - ".github/workflows/deploy.yml"
+      - "deploy/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pythonanywhere-deploy
+  cancel-in-progress: false
+
+# The PythonAnywhere token is a repository secret. The steps that need it try the names it may have
+# been saved under and use the first that is set. It is only sent in a request header, never printed.
+
+jobs:
+  check-access:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Which secret name is set
+        env:
+          N_PA_TOKEN: ${{ secrets.PA_TOKEN != '' }}
+          N_PA_API_TOKEN: ${{ secrets.PA_API_TOKEN != '' }}
+          N_PYTHONANYWHERE_TOKEN: ${{ secrets.PYTHONANYWHERE_TOKEN != '' }}
+          N_PYTHONANYWHERE_API_TOKEN: ${{ secrets.PYTHONANYWHERE_API_TOKEN != '' }}
+          N_PYTHONANYWHERE_API_KEY: ${{ secrets.PYTHONANYWHERE_API_KEY != '' }}
+          N_PYTHONANYWHERE: ${{ secrets.PYTHONANYWHERE != '' }}
+          N_PA_API_KEY: ${{ secrets.PA_API_KEY != '' }}
+          N_API_TOKEN: ${{ secrets.API_TOKEN != '' }}
+        run: |
+          env | grep '^N_' | sed 's/^N_//' | sort
+      - name: Check the token works (read-only)
+        env:
+          PA_TOKEN: ${{ secrets.PA_TOKEN || secrets.PA_API_TOKEN || secrets.PYTHONANYWHERE_TOKEN || secrets.PYTHONANYWHERE_API_TOKEN || secrets.PYTHONANYWHERE_API_KEY || secrets.PYTHONANYWHERE || secrets.PA_API_KEY || secrets.API_TOKEN }}
+        run: bash deploy/deploy.sh check
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: ${{ inputs.action }}
+        env:
+          ACTION: ${{ inputs.action }}
+          PA_TOKEN: ${{ secrets.PA_TOKEN || secrets.PA_API_TOKEN || secrets.PYTHONANYWHERE_TOKEN || secrets.PYTHONANYWHERE_API_TOKEN || secrets.PYTHONANYWHERE_API_KEY || secrets.PYTHONANYWHERE || secrets.PA_API_KEY || secrets.API_TOKEN }}
+        run: bash deploy/deploy.sh "$ACTION"
+      - name: Keep the backup of the live code
+        if: always() && inputs.action == 'deploy'
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-code-before-run-${{ github.run_id }}
+          path: backup/
+          if-no-files-found: ignore
+          retention-days: 90

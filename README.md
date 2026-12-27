@@ -90,14 +90,15 @@ If you rename the web app, update the `WSGI=` line at the top of `refresh.sh`.
 
 ### Live track record
 After the data download, `refresh.sh` runs `python track_record.py`. It saves our spread, total and
-the book's line for every game that hasn't kicked off yet to `~/nfl-app-state/track_record.csv`
-(outside the app folder, so releases and rollbacks can't replace it), and grades
-saved games once they're final. A row keeps updating until kickoff and is never changed after it.
+the book's line for every game that hasn't kicked off yet to `nfl-app-state/track_record.csv` beside
+the app folder (on PythonAnywhere `/home/benjimeier/nfl-app-state/`, so releases and rollbacks can't
+replace it), and grades
+saved games once they're final. A row keeps updating until 10 minutes before kickoff and is never changed after that.
 A game that started before it was saved is skipped, not backfilled. `python track_record.py --summary`
 prints the record. **Never delete this file**: it's the only proof of what we said before kickoff,
-and it can't be rebuilt. On a computer without `~/nfl-app-state/` it goes to `data/track_record.csv`;
-`TRACK_RECORD_PATH` or `NFL_APP_STATE_DIR` override the location. If an older `data/track_record.csv`
-exists, the first run copies it into the state folder.
+and it can't be rebuilt. `NFL_APP_STATE` overrides the folder (same as the visit counter) and
+`TRACK_RECORD_PATH` the file. If an older `data/track_record.csv` exists and the state file doesn't,
+the first run copies it over.
 
 ## How the numbers work
 - **Weaknesses** are categories where the team ranks in the bottom third of the league

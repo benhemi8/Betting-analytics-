@@ -4,16 +4,16 @@
     python track_record.py --summary  # print the record so far
 
 Rules
-- A game is saved only while its kickoff is still in the future. A game that has already started
+- A game is saved only until 10 minutes before its listed kickoff. A game that has already started
   and was never saved is skipped, never backfilled.
-- Until kickoff, each run replaces that game's saved row with fresh numbers, so the row ends up as
-  the last one taken before kickoff. From kickoff on, the saved numbers are never changed again.
+- Until then, each run replaces that game's saved row with fresh numbers, so the row ends up as
+  the last one taken before kickoff. From then on, the saved numbers are never changed again.
 - Once the final score is in, the grading columns are filled in. Grading only adds columns; it
   never touches the saved numbers.
 - Our pick is the side of the saved line our number falls on. A game where our number equals the
   line has no pick. A result landing exactly on the line is a push.
 
-On the live site the file is ~/nfl-app-state/track_record.csv, outside the app folder, because
+The file is nfl-app-state/track_record.csv beside the app folder, not inside it, because
 releases and rollbacks replace the app folder (see PATH below). It is the only record of what we said
 before kickoff, so it is kept out of git and must never be deleted or rebuilt from scratch.
 """
@@ -30,25 +30,25 @@ import line_model as lm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "data")
-# Where the live file lives. Releases and rollbacks swap the whole app folder, data/ included, so on the
-# live site the file sits outside it, in ~/nfl-app-state/ (shared with the visit counter).
-#   1. TRACK_RECORD_PATH, if set (tests, one-off runs)
-#   2. $NFL_APP_STATE_DIR/track_record.csv, or ~/nfl-app-state/track_record.csv when that folder exists
-#   3. data/track_record.csv (local runs on a computer without ~/nfl-app-state)
+# Where the live file lives. Releases and rollbacks swap the whole app folder, data/ included, so the
+# file sits outside it, in nfl-app-state/ beside the app folder (the same rule as visits.py). On
+# PythonAnywhere that is /home/benjimeier/nfl-app-state/track_record.csv, and the release copy
+# (nfl-app-next) resolves to the same file. NFL_APP_STATE overrides the folder; TRACK_RECORD_PATH
+# overrides the file (tests, one-off runs).
 LEGACY_PATH = os.path.join(DATA_DIR, "track_record.csv")
 
 
 def _resolve_path():
     if os.environ.get("TRACK_RECORD_PATH"):
         return os.environ["TRACK_RECORD_PATH"]
-    state = os.environ.get("NFL_APP_STATE_DIR") or os.path.expanduser("~/nfl-app-state")
-    if os.path.isdir(state):
-        return os.path.join(state, "track_record.csv")
-    return LEGACY_PATH
+    state = os.environ.get("NFL_APP_STATE") or os.path.join(os.path.dirname(HERE), "nfl-app-state")
+    return os.path.join(state, "track_record.csv")
 
 
 PATH = _resolve_path()
 EASTERN = ZoneInfo("America/New_York")
+# Stop saving a little before the listed kickoff, in case a game starts early or the schedule lags.
+CUTOFF = datetime.timedelta(minutes=10)
 
 SAVED = ["game_id", "season", "week", "kickoff_utc", "saved_utc", "model_version", "home", "away",
          "spread_line", "total_line", "our_margin", "our_total", "home_win_prob", "blend_margin", "blend_total",
@@ -91,6 +91,7 @@ def adopt_legacy_file():
     """First run with the state folder: copy an existing data/track_record.csv there (never overwrite)."""
     if PATH != LEGACY_PATH and not os.path.exists(PATH) and os.path.exists(LEGACY_PATH):
         import shutil
+        os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
         shutil.copy2(LEGACY_PATH, PATH)
         return True
     return False
@@ -105,6 +106,7 @@ def load():
 
 
 def save(d):
+    os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
     tmp = PATH + ".tmp"
     d[COLUMNS].sort_values(["kickoff_utc", "game_id"]).to_csv(tmp, index=False)
     os.replace(tmp, PATH)  # never leave a half-written file behind
@@ -119,14 +121,15 @@ def _pick(ours, line, sides):
 def snapshot(now=None, pbp=None, games=None):
     """Save our numbers for every game that hasn't kicked off yet. Returns the game_ids saved."""
     now = now or _now()
+    cutoff = now + CUTOFF
     ko = kickoffs()
     if pbp is None or games is None:
         pbp, games = lm._app_inputs()
-    upcoming = games[games["result"].isna() & games["game_id"].map(lambda g: g in ko and ko[g] > now)]
+    upcoming = games[games["result"].isna() & games["game_id"].map(lambda g: g in ko and ko[g] > cutoff)]
     if upcoming.empty:
         return []
     d = load()
-    frozen = set(d.loc[pd.to_datetime(d["kickoff_utc"], utc=True) <= now, "game_id"]) if len(d) else set()
+    frozen = set(d.loc[pd.to_datetime(d["kickoff_utc"], utc=True) <= cutoff, "game_id"]) if len(d) else set()
     version, rows = model_version(), []
     for (season, week), _ in upcoming.groupby(["season", "week"]):
         for p in lm.week_predictions(int(season), int(week), pbp, games):
@@ -140,8 +143,9 @@ def snapshot(now=None, pbp=None, games=None):
                              home_win_prob=round(p["home_win_prob"], 3),
                              blend_margin=round(p["blend_margin"], 2) if "blend_margin" in p else None,
                              blend_total=round(p["blend_total"], 2) if "blend_total" in p else None,
-                             spread_pick=_pick(p["margin"], p.get("spread_line"), ("home", "away")),
-                             total_pick=_pick(p["total"], p.get("total_line"), ("over", "under"))))
+                             # picks use the saved (rounded) numbers, so a shown tie is never a pick
+                             spread_pick=_pick(round(p["margin"], 2), p.get("spread_line"), ("home", "away")),
+                             total_pick=_pick(round(p["total"], 2), p.get("total_line"), ("over", "under"))))
     if not rows:
         return []
     new = pd.DataFrame(rows)

@@ -80,14 +80,15 @@ def test_loss(env):
 
 
 def test_file_lives_in_state_folder_outside_the_app(tmp_path, monkeypatch):
+    import os
     monkeypatch.delenv("TRACK_RECORD_PATH", raising=False)
-    state = tmp_path / "nfl-app-state"
-    monkeypatch.setenv("NFL_APP_STATE_DIR", str(state))
-    assert tr._resolve_path() == tr.LEGACY_PATH          # no state folder: local fallback
-    state.mkdir()
-    assert tr._resolve_path() == str(state / "track_record.csv")
+    monkeypatch.delenv("NFL_APP_STATE", raising=False)
+    app_dir = os.path.dirname(os.path.abspath(tr.__file__))
+    assert tr._resolve_path() == os.path.join(os.path.dirname(app_dir), "nfl-app-state", "track_record.csv")
+    monkeypatch.setenv("NFL_APP_STATE", str(tmp_path / "state"))
+    assert tr._resolve_path() == str(tmp_path / "state" / "track_record.csv")
     monkeypatch.setenv("TRACK_RECORD_PATH", str(tmp_path / "x.csv"))
-    assert tr._resolve_path() == str(tmp_path / "x.csv")  # explicit setting wins
+    assert tr._resolve_path() == str(tmp_path / "x.csv")  # explicit file wins
 
 
 def test_old_data_file_is_copied_once_never_overwritten(tmp_path, monkeypatch):
@@ -99,3 +100,43 @@ def test_old_data_file_is_copied_once_never_overwritten(tmp_path, monkeypatch):
     assert tr.adopt_legacy_file() and new.read_text() == "game_id\nold\n"
     new.write_text("game_id\nnewer\n")
     assert not tr.adopt_legacy_file() and new.read_text() == "game_id\nnewer\n"
+
+
+def test_saved_file_survives_a_swap_of_the_app_and_data_folder(tmp_path, monkeypatch):
+    """Releases move ~/nfl-app (data/ included) aside and put another copy in; rollbacks do the same."""
+    import shutil
+    home = tmp_path / "home"
+    app = home / "nfl-app"
+    (app / "data").mkdir(parents=True)
+    (home / "nfl-app-state").mkdir()
+    monkeypatch.delenv("TRACK_RECORD_PATH", raising=False)
+    monkeypatch.setenv("NFL_APP_STATE", str(home / "nfl-app-state"))
+    monkeypatch.setattr(tr, "LEGACY_PATH", str(app / "data" / "track_record.csv"))
+    monkeypatch.setattr(tr, "PATH", tr._resolve_path())
+    monkeypatch.setattr(tr, "kickoffs", lambda: KO)
+    monkeypatch.setattr(tr, "model_version", lambda: "test")
+    monkeypatch.setattr(tr.lm, "week_predictions", lambda *a: [dict(
+        game_id="g2", home="H", away="A", spread_line=3.0, total_line=44.0, margin=5.0, total=47.0,
+        home_win_prob=0.6, blend_margin=3.2, blend_total=44.5)])
+    old_copy = home / "nfl-app-backups" / "before-release"
+    shutil.copytree(app, old_copy)                      # backup taken before any rows exist
+    tr.snapshot(now=at(10), pbp=pd.DataFrame(), games=games())
+    saved = (home / "nfl-app-state" / "track_record.csv").read_text()
+    assert "g2" in saved and not (app / "data" / "track_record.csv").exists()
+    shutil.rmtree(app)                                  # rollback: the old app folder comes back
+    shutil.move(str(old_copy), str(app))
+    assert (home / "nfl-app-state" / "track_record.csv").read_text() == saved
+    assert list(tr.load().game_id) == ["g2"]
+
+
+def test_rounded_tie_is_no_pick(env):
+    env["margin"]["g1"] = 3.001                          # shows as 3.0 on a 3.0 line
+    tr.snapshot(now=at(10), pbp=pd.DataFrame(), games=games())
+    assert pd.isna(tr.load().set_index("game_id").loc["g1", "spread_pick"])
+
+
+def test_stops_saving_ten_minutes_before_kickoff(env):
+    tr.snapshot(now=at(17, 49), pbp=pd.DataFrame(), games=games())   # 11 minutes before g1
+    env["margin"]["g1"] = 9.0
+    tr.snapshot(now=at(17, 51), pbp=pd.DataFrame(), games=games())   # 9 minutes before: frozen
+    assert tr.load().set_index("game_id").loc["g1", "our_margin"] == 5.0

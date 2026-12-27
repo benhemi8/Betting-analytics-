@@ -73,6 +73,10 @@ noise, not an edge.
   don't have opening lines (they need a paid odds source).
 - Injuries beyond the starting QB are not in the model yet. The weekly injury reports are now in
   `data/injuries.csv.gz`; adding them is the next test.
+- For games not played yet, nflverse leaves roof, temperature and wind blank. The model then
+  treats a retractable roof (ARI, ATL, DAL, HOU, IND) as closed and takes temperature and wind
+  from the forecast in `data/forecast.json`, or 55°F and 8 mph when there is no forecast. The
+  backtest used recorded conditions, so the record above is for that, not for forecasts.
 - The QB flag uses the listed starter, which is known shortly before kickoff, not days ahead.
 - Half-life (150 days) and season carry (0.6) were first picked on 2020-2022 with a
   garbage-time-filtered EPA, which the app's data can't compute. `research/tune.py` reruns that grid

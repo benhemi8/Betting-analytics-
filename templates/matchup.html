@@ -97,6 +97,37 @@
   {% endfor %}
   </div>
   <p class="hint" style="margin-top:16px">{{ away }} is better in {{ edges.a }} of {{ rows|length }} key stats, {{ home }} in {{ edges.b }}.{% for g in h2h %} They met in week {{ g.week }}: {{ away }} {{ g.pf|int }}, {{ home }} {{ g.pa|int }}.{% endfor %}</p>
+
+  {% if sit_mu %}
+  {% macro epa(v) %}{% if v|round(2) == 0 %}0.00{% else %}{{ '{:+.2f}'.format(v)|replace('-', '−') }}{% endif %}{% endmacro %}
+  <div class="sit-mu">
+    <h2>By down and distance</h2>
+    <p class="hint">EPA per play, garbage time left out. Each offense against the defense it faces, in the downs where the two together are furthest from the league average. A down needs at least 30 plays on both sides to show.</p>
+    <div class="sit-mu-grid">
+    {% for m in sit_mu %}
+      <div>
+        <h3>When {{ m.off_team }} has the ball</h3>
+        {% if m.rows %}
+        <table class="compact sit-table">
+          <thead><tr><th>Down</th><th class="num">{{ m.off_team }} offense</th><th class="num">{{ m.def_team }} defense</th><th class="num">League</th></tr></thead>
+          <tbody>
+          {% for r in m.rows %}
+            <tr>
+              <td>{{ r.bucket }}<small class="sit-edge">Favors {{ m.off_team if r.edge > 0 else m.def_team }}</small></td>
+              <td class="num"><b>{{ epa(r.off.epa) }}</b><small><span>{{ ord(r.off.rank|int) }}</span> <span>{{ r.off.plays|int }} plays</span></small></td>
+              <td class="num"><b>{{ epa(r.deff.epa) }}</b><small><span>{{ ord(r.deff.rank|int) }}</span> <span>{{ r.deff.plays|int }} plays</span></small></td>
+              <td class="num">{{ epa(r.league) }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% else %}<p class="small muted">No down has 30 or more plays on both sides yet.</p>{% endif %}
+      </div>
+    {% endfor %}
+    </div>
+    <p class="hint">On defense, the number is what opponents gain, so lower is better. Ranks are out of 32. Every situation is on the <a href="{{ url_for('team', abbr=away, season=season) }}#situations">{{ away }}</a> and <a href="{{ url_for('team', abbr=home, season=season) }}#situations">{{ home }}</a> team pages.</p>
+  </div>
+  {% endif %}
 </section>
 
 <section class="tab-panel" id="tab-stats" hidden>

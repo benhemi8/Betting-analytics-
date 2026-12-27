@@ -977,3 +977,5 @@ section.block { margin-top: 48px; }
   .pos-lead > div + div { margin-top: 22px; }
   .pos-table th:first-child, .pos-table td:first-child { width: 34%; }
 }
+.pos-mu .sit-table td:first-child a { text-decoration: none; }
+@media (max-width: 760px) { .pos-mu .sit-table th:first-child, .pos-mu .sit-table td:first-child { width: 34%; } }

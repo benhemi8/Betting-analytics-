@@ -539,6 +539,7 @@ def matchup():
                            week=ns.last_week(season), active="games", **_side_by_side(season, away, home),
                            lv=line_view(game or dict(home_team=home, away_team=away), pred),
                            explain=our.explain(pred), sit_mu=_sit_matchups(season, away, home),
+                           pos_mu=_pos_matchups(season, away, home),
                            test=settings.MODEL_TEST, missing=_missing_files(),
                            injuries={x: injury_list(season, x, int(game["week"]) if game else None) for x in (away, home)})
 
@@ -625,6 +626,14 @@ def _team_allowed(season, abbr):
     rows = t[t["team"] == abbr].set_index("group")
     return [dict(rows.loc[g].to_dict(), group=g, label=abp.GROUP_LABELS[g]) for g in abp.GROUPS if g in rows.index] or None
 
+
+
+def _pos_matchups(season, away, home):
+    """For each offense, what the other defense allows per game to RBs, WRs and TEs. None without data."""
+    a, h = _team_allowed(season, away), _team_allowed(season, home)
+    if not a or not h:
+        return None
+    return [dict(off=away, deff=home, rows=h), dict(off=home, deff=away, rows=a)]
 
 @app.route("/defense")
 def defense():

@@ -24,6 +24,11 @@ POSITION_GROUP = {"RB": "RB", "FB": "RB", "HB": "RB", "WR": "WR", "TE": "TE"}
 # If fewer targets than this go to players listed as RB, WR or TE, the roster's position names have
 # probably changed (say "WR" became "Wide Receiver"), so the numbers would be wrong zeros: treat as unavailable.
 MIN_SKILL_SHARE = 0.9
+# Every position name the roster is expected to use. A target or carry by a player listed under any other name
+# (say "FB" renamed to "Fullback") means a rename we don't understand, so the numbers are treated as unavailable
+# instead of letting those plays drop out quietly. The share guard above can't catch a small group like fullbacks.
+OTHER_POSITIONS = {"QB", "OL", "T", "G", "C", "OT", "OG", "DL", "DE", "DT", "NT", "LB", "ILB", "OLB", "MLB",
+                   "DB", "CB", "S", "FS", "SS", "SAF", "K", "P", "LS"}
 PER_GAME = ["targets", "catches", "rec_yards", "rush_att", "rush_yards", "yards", "tds"]
 STAT_LABELS = {"targets": "Targets", "catches": "Catches", "rec_yards": "Receiving yards", "rush_att": "Carries",
                "rush_yards": "Rushing yards", "yards": "Total yards", "tds": "Touchdowns"}
@@ -41,10 +46,15 @@ def _rosters(_stamp):
 
 
 def positions(season):
-    """gsis_id -> position group (RB / WR / TE / other) for one season."""
+    """gsis_id -> position group for one season: RB / WR / TE, "other" for a known non-skill position
+    (QB, linemen, defense, specialists), or "unrecognized" for a position name we don't know."""
     r = _rosters(_mtime("rosters.csv.gz"))
     r = r[r["season"] == season].drop_duplicates("gsis_id", keep="last")
-    return r.set_index("gsis_id")["position"].map(POSITION_GROUP).fillna("other")
+    pos = r.set_index("gsis_id")["position"]
+    group = pos.map(POSITION_GROUP)
+    group = group.where(group.notna(), pos.where(~pos.isin(OTHER_POSITIONS), "other").map(
+        lambda x: "other" if x == "other" else "unrecognized"))
+    return group
 
 
 def player_plays(df, season):
@@ -85,7 +95,7 @@ def allowed(season):
     df = load_pbp(season)
     plays = player_plays(df, season)
     share = skill_share(plays)
-    if share is None or share < MIN_SKILL_SHARE:
+    if share is None or share < MIN_SKILL_SHARE or (plays["group"] == "unrecognized").any():
         return pd.DataFrame()
     games = df.dropna(subset=["defteam"]).groupby("defteam")["game_id"].nunique()
     plays = plays[plays["group"].isin(GROUPS) & plays["defteam"].isin(TEAMS)]

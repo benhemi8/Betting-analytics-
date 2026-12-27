@@ -1,5 +1,6 @@
 """Checks for the live track record: save before kickoff only, never change after, grade correctly."""
 import datetime
+import os
 
 import pandas as pd
 import pytest
@@ -14,6 +15,7 @@ KO = {"g1": datetime.datetime(2026, 12, 27, 18, 0, tzinfo=UTC),    # 1 PM Easter
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(tr, "PATH", str(tmp_path / "track_record.csv"))
+    monkeypatch.setattr(tr, "LEGACY_PATH", str(tmp_path / "no-legacy" / "track_record.csv"))
     monkeypatch.setattr(tr, "kickoffs", lambda: KO)
     monkeypatch.setattr(tr, "model_version", lambda: "test")
     state = {"margin": {"g1": 5.0, "g2": -1.0}}
@@ -160,10 +162,124 @@ def test_line_seen_time_is_saved_and_old_lines_are_kept_out_of_the_record(env):
 def test_works_without_seen_times_and_with_old_files(env, tmp_path):
     # lines without seen columns (before the line-keeping change) and a file saved before the columns existed
     pd.DataFrame([dict(game_id="g1", season=2026, week=16, kickoff_utc="2026-12-27T18:00:00Z",
-                       saved_utc="2026-12-27T09:00:00Z", spread_line=3.0, our_margin=5.0, spread_pick="home")]
+                       saved_utc="2026-12-27T09:00:00Z", spread_line=3.0, total_line=44.0, our_margin=5.0,
+                       our_total=47.0, spread_pick="home")]
                  ).to_csv(tr.PATH, index=False)
     tr.snapshot(now=at(10), pbp=pd.DataFrame(), games=games())
     d = tr.load()
     assert list(d.columns) == tr.COLUMNS and d["spread_seen_utc"].isna().all()
     tr.grade(now=at(23), games=games({"g1": (7.0, 50.0)}))
     assert tr.summary()["spread"]["wins"] == 1
+
+
+# ---------- safe saving ----------
+
+@pytest.fixture
+def live(env, monkeypatch):
+    """env plus main() wired to fake inputs at 10:00 UTC."""
+    monkeypatch.setattr(tr, "_now", lambda: at(10))
+    monkeypatch.setattr(tr.lm, "_app_inputs", lambda: (pd.DataFrame(), games()))
+    return env
+
+
+def _bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def test_save_keeps_a_dated_copy_and_leaves_no_temp_file(live):
+    assert tr.main([]) == 0
+    first = _bytes(tr.PATH)
+    assert tr.backups() == []                         # nothing to copy on the very first save
+    live["margin"]["g1"] = 1.0
+    tr.snapshot(now=at(11), pbp=pd.DataFrame(), games=games())
+    copies = tr.backups()
+    assert len(copies) == 1 and copies[0].endswith("track_record-20261227T110000Z.csv")
+    assert _bytes(copies[0]) == first                 # the copy is the file as it was before this save
+    assert not os.path.exists(tr.PATH + ".tmp")
+
+
+@pytest.mark.parametrize("content", [b"", b"\x00\x01garbage\xff", b"game_id,kickoff_utc\ng1,notatime\n",
+                                     b"just,some,words\n1,2,3\n"])
+def test_damaged_file_stops_the_run_and_is_left_untouched(live, content):
+    with open(tr.PATH, "wb") as f:
+        f.write(content)
+    assert tr.main([]) == 2                           # stops, doesn't raise
+    assert _bytes(tr.PATH) == content                 # not overwritten, not replaced by an empty record
+    assert tr.backups() == []
+    with open(tr.problems_log()) as f:
+        assert "Nothing was written" in f.read()
+
+
+def test_missing_file_with_dated_copies_is_not_restarted_empty(live):
+    tr.main([])
+    tr.snapshot(now=at(11), pbp=pd.DataFrame(), games=games())   # makes a dated copy
+    os.remove(tr.PATH)
+    assert tr.main([]) == 2
+    assert not os.path.exists(tr.PATH)                # no fresh empty record
+
+
+def test_file_that_lost_games_its_copy_has_is_damaged(live):
+    tr.main([])
+    tr.snapshot(now=at(11), pbp=pd.DataFrame(), games=games())
+    d = tr.load()
+    d[d.game_id != "g2"].to_csv(tr.PATH, index=False)          # someone/something dropped g2
+    damaged = _bytes(tr.PATH)
+    assert tr.main([]) == 2 and _bytes(tr.PATH) == damaged
+
+
+def test_save_never_drops_a_saved_game(live):
+    tr.main([])
+    with pytest.raises(tr.TrackRecordDamaged):
+        tr.save(tr.load().iloc[:1])
+    assert set(tr.load().game_id) == {"g1", "g2"}
+
+
+def test_failed_write_leaves_the_old_file(live, monkeypatch):
+    tr.main([])
+    before = _bytes(tr.PATH)
+
+    def boom(self, *a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(pd.DataFrame, "to_csv", boom)
+    with pytest.raises(OSError):
+        tr.snapshot(now=at(11), pbp=pd.DataFrame(), games=games())
+    assert _bytes(tr.PATH) == before
+
+
+def test_daily_refresh_carries_on_when_the_track_record_stops():
+    with open(os.path.join(os.path.dirname(os.path.abspath(tr.__file__)), "refresh.sh")) as f:
+        lines = [l for l in f if "track_record.py" in l and not l.lstrip().startswith("#")]
+    assert lines and all("||" in l for l in lines)    # a non-zero exit never ends refresh.sh
+
+
+def test_old_data_file_is_not_used_to_paper_over_a_lost_file(live, tmp_path, monkeypatch):
+    tr.main([])
+    tr.snapshot(now=at(11), pbp=pd.DataFrame(), games=games())   # dated copy exists now
+    legacy = tmp_path / "legacy.csv"
+    legacy.write_text(open(tr.PATH).read())
+    monkeypatch.setattr(tr, "LEGACY_PATH", str(legacy))
+    os.remove(tr.PATH)
+    assert tr.main([]) == 2 and not os.path.exists(tr.PATH)
+
+
+def test_blank_kickoff_is_readable_but_a_garbled_one_is_damage(live):
+    tr.main([])
+    d = tr.load()
+    d.loc[d.game_id == "g1", "kickoff_utc"] = None
+    d.to_csv(tr.PATH, index=False)
+    assert len(tr.load()) == 2                         # blank kickoff: still a valid file
+    d.loc[d.game_id == "g1", "kickoff_utc"] = "next sunday"
+    d.to_csv(tr.PATH, index=False)
+    with pytest.raises(tr.TrackRecordDamaged):
+        tr.load()
+
+
+def test_blank_kickoff_row_is_not_overwritten_after_the_game_starts(live):
+    tr.snapshot(now=at(10), pbp=pd.DataFrame(), games=games())
+    d = tr.load()
+    d.loc[d.game_id == "g1", "kickoff_utc"] = None
+    d.to_csv(tr.PATH, index=False)
+    live["margin"]["g1"] = 9.0
+    tr.snapshot(now=at(18, 30), pbp=pd.DataFrame(), games=games())   # schedule says g1 started at 18:00
+    assert tr.load().set_index("game_id").loc["g1", "our_margin"] == 5.0

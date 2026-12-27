@@ -19,8 +19,16 @@ Rules
 The file is nfl-app-state/track_record.csv beside the app folder, not inside it, because
 releases and rollbacks replace the app folder (see PATH below). It is the only record of what we said
 before kickoff, so it is kept out of git and must never be deleted or rebuilt from scratch.
+
+Safety: every save writes a temp file, checks it, keeps a dated copy of the old file in
+nfl-app-state/track_record_backups/, then swaps the new file in. A save never drops a saved game.
+If the file is damaged, missing while dated copies exist, or has lost games its newest copy has,
+the run stops, writes nothing, and logs why to nfl-app-state/track_record_problems.log (exit code 2).
 """
 import argparse
+import contextlib
+import fcntl
+import sys
 import datetime
 import hashlib
 import os
@@ -94,8 +102,9 @@ def kickoffs():
 
 
 def adopt_legacy_file():
-    """First run with the state folder: copy an existing data/track_record.csv there (never overwrite)."""
-    if PATH != LEGACY_PATH and not os.path.exists(PATH) and os.path.exists(LEGACY_PATH):
+    """First run with the state folder: copy an existing data/track_record.csv there (never overwrite,
+    and never once dated copies exist: then a missing file is a loss to look at, not a first run)."""
+    if PATH != LEGACY_PATH and not os.path.exists(PATH) and os.path.exists(LEGACY_PATH) and not backups():
         import shutil
         os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
         shutil.copy2(LEGACY_PATH, PATH)
@@ -103,20 +112,116 @@ def adopt_legacy_file():
     return False
 
 
-def load():
-    if not os.path.exists(PATH):
-        return pd.DataFrame(columns=COLUMNS)
-    text = ["game_id", "kickoff_utc", "saved_utc", "spread_seen_utc", "total_seen_utc", "model_version", "home", "away", "spread_pick", "total_pick",
-            "spread_result", "total_result", "graded_utc"]
-    d = pd.read_csv(PATH, dtype={c: object for c in text})
+class TrackRecordDamaged(Exception):
+    """The saved file can't be trusted. Nothing is written until a person looks at it."""
+
+
+REQUIRED = ["game_id", "kickoff_utc", "saved_utc", "spread_line", "total_line", "our_margin", "our_total"]
+TEXT_COLS = ["game_id", "kickoff_utc", "saved_utc", "spread_seen_utc", "total_seen_utc", "model_version", "home",
+             "away", "spread_pick", "total_pick", "spread_result", "total_result", "graded_utc"]
+
+
+def backup_dir():
+    return os.path.join(os.path.dirname(PATH) or ".", "track_record_backups")
+
+
+def problems_log():
+    return os.path.join(os.path.dirname(PATH) or ".", "track_record_problems.log")
+
+
+def backups():
+    """Dated copies, oldest first."""
+    folder = backup_dir()
+    if not os.path.isdir(folder):
+        return []
+    return sorted(os.path.join(folder, f) for f in os.listdir(folder)
+                  if f.startswith("track_record-") and f.endswith(".csv"))
+
+
+def _read(path):
+    """Read and check a saved file. Raises TrackRecordDamaged if it can't be trusted."""
+    if os.path.getsize(path) == 0:
+        raise TrackRecordDamaged(f"{path} is empty")
+    try:
+        d = pd.read_csv(path, dtype={c: object for c in TEXT_COLS})
+    except Exception as e:  # noqa: BLE001 - any parse failure means the file is damaged
+        raise TrackRecordDamaged(f"{path} can't be read: {e}") from e
+    missing = [c for c in REQUIRED if c not in d.columns]
+    if missing:
+        raise TrackRecordDamaged(f"{path} is missing columns {missing}")
+    if d["game_id"].isna().any() or d["game_id"].duplicated().any():
+        raise TrackRecordDamaged(f"{path} has blank or repeated game_ids")
+    for c, blank_ok in (("kickoff_utc", True), ("saved_utc", False)):
+        # A blank kickoff can come from a file edited or made outside this script (our saves never
+        # write one). It stays readable; such a row is re-saved only once the schedule lists a kickoff
+        # still in the future. A time that is there but can't be read is damage.
+        present = d[c].notna() & (d[c].astype(str).str.strip() != "")
+        bad = pd.to_datetime(d[c].where(present), utc=True, errors="coerce", format="ISO8601").isna() & present
+        if bad.any() or (not blank_ok and not present.all()):
+            raise TrackRecordDamaged(f"{path} has unreadable times in {c}")
+    for c in ("our_margin", "our_total"):
+        if pd.to_numeric(d[c], errors="coerce").isna().any():
+            raise TrackRecordDamaged(f"{path} has unreadable numbers in {c}")
     return d.reindex(columns=COLUMNS)   # files saved before a column was added get it, blank
 
 
-def save(d):
-    os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
+def load():
+    """The saved record. A missing file is a new, empty record only if no dated copy exists either;
+    otherwise the file was lost and that's an error, never a fresh start."""
+    copies = backups()
+    if not os.path.exists(PATH):
+        if copies:
+            raise TrackRecordDamaged(f"{PATH} is missing but dated copies exist (newest {copies[-1]})")
+        return pd.DataFrame(columns=COLUMNS)
+    d = _read(PATH)
+    if copies:
+        try:
+            last = set(_read(copies[-1])["game_id"])
+        except TrackRecordDamaged:
+            last = set()   # a bad copy doesn't make the live file bad; the live file passed its checks
+        lost = last - set(d["game_id"])
+        if lost:
+            raise TrackRecordDamaged(f"{PATH} has lost {len(lost)} games that {copies[-1]} has, e.g. {sorted(lost)[:3]}")
+    return d
+
+
+def _fsync_dir(folder):
+    try:
+        fd = os.open(folder, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def save(d, now=None):
+    """Write the record safely: never drop a saved game, write a temp file, check it, keep a dated
+    copy of the old file, then swap the new one in whole."""
+    folder = os.path.dirname(PATH) or "."
+    os.makedirs(folder, exist_ok=True)
+    before = load()                                   # raises if the current file is damaged
+    dropped = set(before["game_id"]) - set(d["game_id"])
+    if dropped:
+        raise TrackRecordDamaged(f"refusing to save: the new record would drop {sorted(dropped)[:3]}")
     tmp = PATH + ".tmp"
-    d[COLUMNS].sort_values(["kickoff_utc", "game_id"]).to_csv(tmp, index=False)
-    os.replace(tmp, PATH)  # never leave a half-written file behind
+    with open(tmp, "w", newline="") as f:
+        d.reindex(columns=COLUMNS).sort_values(["kickoff_utc", "game_id"]).to_csv(f, index=False)
+        f.flush()
+        os.fsync(f.fileno())
+    _read(tmp)                                        # the new file must pass the same checks
+    if os.path.exists(PATH):
+        os.makedirs(backup_dir(), exist_ok=True)
+        stamp = (now or _now()).strftime("%Y%m%dT%H%M%SZ")
+        copy = os.path.join(backup_dir(), f"track_record-{stamp}.csv")
+        import shutil
+        shutil.copy2(PATH, copy)
+        _fsync_dir(backup_dir())
+    os.replace(tmp, PATH)                             # never leave a half-written file behind
+    _fsync_dir(folder)
 
 
 def _pick(ours, line, sides):
@@ -161,7 +266,7 @@ def snapshot(now=None, pbp=None, games=None):
         return []
     new = pd.DataFrame(rows)
     keep = d[~d["game_id"].isin(new["game_id"])] if len(d) else d
-    save(pd.concat([keep, new], ignore_index=True).reindex(columns=COLUMNS))
+    save(pd.concat([keep, new], ignore_index=True).reindex(columns=COLUMNS), now=now)
     return list(new["game_id"])
 
 
@@ -190,7 +295,7 @@ def grade(now=None, games=None):
         d.at[i, "total_result"] = _grade(d.at[i, "total_pick"], f["total"], d.at[i, "total_line"], ("over", "under"))
         d.at[i, "graded_utc"] = _iso(now)
     if todo.any():
-        save(d)
+        save(d, now=now)
     return list(d.loc[todo, "game_id"])
 
 
@@ -228,20 +333,50 @@ def summary(d=None):
     return out
 
 
+def _log_problem(msg):
+    line = f"{_iso(_now())} {msg}"
+    print(f"TRACK RECORD NOT UPDATED: {msg}", file=sys.stderr)
+    try:
+        os.makedirs(os.path.dirname(problems_log()) or ".", exist_ok=True)
+        with open(problems_log(), "a") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--summary", action="store_true")
     args = ap.parse_args(argv)
-    if args.summary:
-        print(summary())
-        return
-    if adopt_legacy_file():
-        print(f"track record: copied {LEGACY_PATH} to {PATH}")
-    print(f"track record file: {PATH}")
-    saved = snapshot()
-    graded = grade()
+    try:
+        if args.summary:
+            print(summary())
+            return 0
+        if adopt_legacy_file():
+            print(f"track record: copied {LEGACY_PATH} to {PATH}")
+        print(f"track record file: {PATH}")
+        with _lock():
+            saved = snapshot()
+            graded = grade()
+    except TrackRecordDamaged as e:
+        # Stop: don't overwrite it and don't start an empty record. refresh.sh carries on regardless.
+        _log_problem(f"{e}. Nothing was written. Restore from {backup_dir()} after checking.")
+        return 2
     print(f"track record: saved {len(saved)} upcoming games, graded {len(graded)} finished games")
+    return 0
+
+
+@contextlib.contextmanager
+def _lock():
+    """One run at a time (the daily refresh and any extra scheduled run could overlap)."""
+    os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
+    with open(PATH + ".lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

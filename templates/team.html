@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ row.name }} · {{ BRAND }}{% endblock %}
 {% macro rank(r) %}<span class="rank {{ rank_cls(r, n_teams) }}">#{{ r }} of {{ n_teams }}</span>{% endmacro %}
+{% macro ord(n) %}{{ n }}{{ 'th' if 10 < n % 100 < 14 else {1:'st',2:'nd',3:'rd'}.get(n % 10, 'th') }}{% endmacro %}
 {% block content %}
 <div style="--team: {{ row.color }}">
 
@@ -30,6 +31,7 @@
   <a href="#players" data-tab="players">Players</a>
   <a href="#form" data-tab="form">Form</a>
   <a href="#defense" data-tab="defense">Defense</a>
+  <a href="#situations" data-tab="situations">Situations</a>
   <a href="#weather" data-tab="weather">Weather</a>
   <a href="#games" data-tab="games">Games</a>
 </nav>
@@ -227,6 +229,69 @@
 </section>
 </div>
 
+{% macro epa(v) %}{% if v is none or v != v %}-{% elif v|round(2) == 0 %}0.00{% else %}{{ '{:+.2f}'.format(v)|replace('-', '−') }}{% endif %}{% endmacro %}
+{% macro pct(v) %}{% if v is none or v != v %}-{% else %}{{ '{:.0%}'.format(v) }}{% endif %}{% endmacro %}
+{% macro spot(r) %}
+<li>
+  <div class="sit-name"><span class="sit-side">{{ 'Offense' if r.side == 'offense' else 'Defense' }}</span> {{ r.label }}</div>
+  <div class="sit-fig"><b>{{ epa(r.epa) }}</b> <span class="sit-lg">league {{ epa(r.league_epa) }}</span></div>
+  <div class="sit-note">{{ ord(r.rank|int) }} of 32. {{ r.plays|int }} plays. {{ 'Success' if r.side == 'offense' else 'Opponents succeed' }} on {{ pct(r.success) }} of plays, league {{ pct(r.league_success) }}.</div>
+</li>
+{% endmacro %}
+<div class="tab-panel" id="tab-situations" hidden>
+{% if sit_tables %}
+<section class="tsec sit">
+  <h2>Where they stand out</h2>
+  <p class="lede sit-lede">EPA per play is how much a play adds to a team's expected points. On defense it's what opponents add, so lower is better. These are the spots, from at least {{ sit_min }} plays, where {{ row.name }} are furthest from the league average.</p>
+  <div class="sit-lead">
+    <div>
+      <h3>Best</h3>
+      {% if sit_best %}<ul class="sit-spots">{% for r in sit_best %}{{ spot(r) }}{% endfor %}</ul>
+      {% else %}<p class="small muted">No situation with {{ sit_min }} or more plays is better than average yet.</p>{% endif %}
+    </div>
+    <div>
+      <h3>Worst</h3>
+      {% if sit_worst %}<ul class="sit-spots">{% for r in sit_worst %}{{ spot(r) }}{% endfor %}</ul>
+      {% else %}<p class="small muted">No situation with {{ sit_min }} or more plays is worse than average yet.</p>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="tsec sit">
+  <div class="section-head">
+    <h2>Every situation</h2>
+    <div class="tabs" id="sTabs" role="tablist">
+      <button class="on" data-tab="s-offense">Offense</button>
+      <button data-tab="s-defense">Defense</button>
+    </div>
+  </div>
+  {% for side, splits in sit_tables.items() %}
+  <div id="s-{{ side }}" {% if side == 'defense' %}hidden{% endif %}>
+    {% for split, rows in splits.items() %}
+    <h3 class="sit-h">{{ sit_labels[split] }}</h3>
+    <table class="compact sit-table">
+      <thead><tr><th>{% if split == 'score' %}{{ abbr }} score{% else %}Situation{% endif %}</th><th class="num">Plays</th><th class="num">EPA</th><th class="num">League</th><th class="num">Rank</th><th class="num wide">Success</th><th class="num wide">1st down or TD</th><th class="num wide">Pass</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+      {% if not r.plays %}
+        <tr class="few"><td>{{ r.bucket }}</td><td class="num">0</td><td class="num" colspan="3">No plays</td><td class="wide" colspan="3"></td></tr>
+      {% else %}
+        <tr class="{{ 'few' if r.plays < sit_few }}"><td>{{ r.bucket }}</td><td class="num">{{ r.plays|int }}</td><td class="num"><b>{{ epa(r.epa) }}</b></td><td class="num">{{ epa(r.league_epa) }}</td><td class="num">{% if r.plays < sit_few %}-{% else %}<span class="rank {{ rank_cls(r.rank) }}">{{ r.rank|int }}</span>{% endif %}</td><td class="num wide">{{ pct(r.success) }}</td><td class="num wide">{{ pct(r.conv) }}</td><td class="num wide">{{ pct(r.pass_rate) }}</td></tr>
+      {% endif %}
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <p class="small muted sit-foot">Rank is out of 32 by EPA per play, where 1 is best (on defense, the least EPA allowed). Grey rows rest on fewer than {{ sit_few }} plays, so treat them lightly and they get no rank. Score is always from {{ abbr }}'s side, on defense too.</p>
+  <p class="small muted sit-foot">Garbage time is left out: plays where the team with the ball had less than a {{ '{:.0%}'.format(sit_cut) }} or more than a {{ '{:.0%}'.format(1 - sit_cut) }} chance to win.{% if sit_garbage is not none %} That's {{ '{:.0%}'.format(sit_garbage) }} of {{ abbr }}'s offensive plays this season.{% endif %} Runs and passes only, regular season.</p>
+</section>
+{% else %}
+<p class="notice">Situation stats need a data refresh. Run <code>update_data.py</code> to add them.</p>
+{% endif %}
+</div>
+
 <div class="tab-panel" id="tab-weather" hidden>
 <section class="tsec">
   <div class="section-head">
@@ -283,7 +348,7 @@
 
 <script src="{{ url_for('static', filename='tabs.js') }}"></script>
 <script>
-document.querySelectorAll('#wTabs button').forEach(b => b.addEventListener('click', () => {
+document.querySelectorAll('#wTabs button, #sTabs button').forEach(b => b.addEventListener('click', () => {
   b.parentElement.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); document.getElementById(x.dataset.tab).hidden = x !== b; });
 }));
 const tr = {{ trend.games|tojson }};

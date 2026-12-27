@@ -17,3 +17,4 @@ echo "Refreshed and reloaded at $(date -u)"
 # Load the home page once so the model's numbers are computed now, not for the first visitor.
 sleep 20
 curl -s -o /dev/null -m 180 -w "Warmed home page: HTTP %{http_code} in %{time_total}s\n" "$SITE_URL/" || echo "Home page warm-up failed"
+curl -s -o /dev/null -m 180 -w "Warmed team page: HTTP %{http_code} in %{time_total}s\n" "$SITE_URL/team/KC" || echo "Team page warm-up failed"

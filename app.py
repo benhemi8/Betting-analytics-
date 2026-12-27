@@ -11,6 +11,7 @@ import market as mk
 import our_numbers as our
 import schedule as sc
 import settings
+import situations as sit
 import visits
 
 app = Flask(__name__)
@@ -125,7 +126,67 @@ def team(abbr):
         weather_now=weather_now, weather_multi=weather_multi,
         bw_now=best_worst(weather_now), bw_multi=best_worst(weather_multi or []), active="teams",
         multi_label=" + ".join(str(s) for s in sorted(multi)), week=ns.last_week(season),
-        trend=ns.team_trend(season, abbr), next_game=_next_game(season, abbr), **_team_defense(season, abbr))
+        trend=ns.team_trend(season, abbr), next_game=_next_game(season, abbr), **_team_defense(season, abbr),
+        **_situations(season, abbr))
+
+
+def _sit_matchups(season, away, home):
+    try:
+        return [_situation_matchup(season, away, home), _situation_matchup(season, home, away)]
+    except (KeyError, ValueError):
+        return None
+
+
+SIT_MIN_PLAYS = 40  # a situation needs this many plays before it can lead the page
+SIT_FEW_PLAYS = 20  # below this, a table row is greyed out and marked as a small sample
+
+
+def _sit_rows(season, team, side):
+    """One side's split rows with `gap`: EPA per play against the league, positive when it helps this team."""
+    out = {}
+    for split, rows in sit.team_splits(season, team, side).items():
+        for r in rows:
+            r["side"] = side
+            r["label"] = ("When " + r["bucket"][0].lower() + r["bucket"][1:]) if split == "score" else \
+                ("In the " + r["bucket"]) if split == "quarter" else r["bucket"]
+            r["gap"] = None
+            if r.get("plays") and pd.notna(r.get("epa")):
+                g = r["epa"] - r["league_epa"]
+                r["gap"] = g if side == "offense" else -g
+        out[split] = rows
+    return out
+
+
+def _situations(season, abbr):
+    """The team page's Situations tab: the 3 best and 3 worst spots, then the full tables."""
+    try:
+        sides = {side: _sit_rows(season, abbr, side) for side in sit.SIDES}
+    except (KeyError, ValueError):  # play-by-play from before the situation columns were kept
+        return dict(sit_tables=None)
+    pool = [r for side in sides.values() for rows in side.values() for r in rows
+            if r["gap"] is not None and r["plays"] >= SIT_MIN_PLAYS]
+    pool.sort(key=lambda r: r["gap"], reverse=True)
+    share = sit.garbage_share(season).get(abbr)
+    return dict(sit_tables=sides, sit_best=[r for r in pool[:3] if r["gap"] > 0],
+                sit_worst=[r for r in pool[::-1][:3] if r["gap"] < 0], sit_labels=sit.SPLIT_LABELS,
+                sit_min=SIT_MIN_PLAYS, sit_few=SIT_FEW_PLAYS, sit_garbage=share, sit_cut=sit.GARBAGE_WP)
+
+
+def _situation_matchup(season, off, deff, n=3):
+    """Down-and-distance spots where one team's offense and the other's defense are furthest from average.
+
+    `edge` is the offense's EPA gap plus the EPA the defense allows over the league: positive favours the offense.
+    """
+    o = sit.team_splits(season, off, "offense")["down"]
+    d = sit.team_splits(season, deff, "defense")["down"]
+    rows = []
+    for a, b in zip(o, d):
+        if min(a.get("plays", 0), b.get("plays", 0)) < 30 or pd.isna(a.get("epa")) or pd.isna(b.get("epa")):
+            continue
+        rows.append(dict(bucket=a["bucket"], off=a, deff=b, league=a["league_epa"],
+                         edge=(a["epa"] - a["league_epa"]) + (b["epa"] - b["league_epa"])))
+    rows.sort(key=lambda r: abs(r["edge"]), reverse=True)
+    return dict(off_team=off, def_team=deff, rows=rows[:n])
 
 
 def _team_defense(season, abbr):
@@ -367,7 +428,7 @@ def matchup():
                            keys=sc.matchup_keys(season, home, away), n_teams=len(t), neutral=neutral,
                            week=ns.last_week(season), active="games", **_side_by_side(season, away, home),
                            lv=line_view(game or dict(home_team=home, away_team=away), pred),
-                           explain=our.explain(pred),
+                           explain=our.explain(pred), sit_mu=_sit_matchups(season, away, home),
                            test=settings.MODEL_TEST, missing=_missing_files(),
                            injuries={x: injury_list(season, x, int(game["week"]) if game else None) for x in (away, home)})
 

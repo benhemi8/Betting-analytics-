@@ -6,10 +6,18 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "deploy = release main to the live site; rollback = put back the site from before the last deploy"
+        description: "deploy = release main to the live site; rollback = put back the site from before the last deploy; status = read-only report from the server"
         type: choice
-        options: [deploy, rollback]
+        options: [deploy, rollback, status]
         default: deploy
+      track_record_seed:
+        description: "Optional, deploy only: gzip+base64 of a first track_record.csv for ~/nfl-app-state. Never overwrites one already there."
+        required: false
+        default: ""
+      track_record_sha256:
+        description: "sha256 the seed file must have (required with a seed)"
+        required: false
+        default: ""
   pull_request:
     paths:
       - ".github/workflows/deploy.yml"
@@ -53,6 +61,8 @@ jobs:
       - name: ${{ inputs.action }}
         env:
           ACTION: ${{ inputs.action }}
+          SEED_B64: ${{ inputs.track_record_seed }}
+          SEED_SHA256: ${{ inputs.track_record_sha256 }}
           PA_TOKEN: ${{ secrets.PYTHON_ANYWHERE_KEY || secrets.PA_TOKEN }}
         run: bash deploy/deploy.sh "$ACTION"
       - name: Keep the backup of the live code

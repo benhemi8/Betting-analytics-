@@ -74,7 +74,8 @@ def helpers():
 
     return dict(fmt=fmt, TEAMS=ns.TEAMS, rank_cls=rank_cls, initials=initials, team_color=team_color,
                 COND_ICONS=COND_ICONS, kickoff=sc.kickoff_label, week_label=sc.week_label,
-                week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND)
+                week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND,
+                SITE_URL=settings.SITE_URL, DESCRIPTION=settings.DESCRIPTION)
 
 
 # Weather conditions are shown as words; the old emoji icons read as decoration.
@@ -92,6 +93,12 @@ def best_worst(rows):
         return None, None  # same win rate everywhere, so no real best or worst
     return best["condition"], worst["condition"]
 
+
+
+@app.route("/favicon.ico")
+def favicon():
+    """Browsers ask for /favicon.ico on their own, whatever the page links to."""
+    return app.send_static_file("favicon.ico")
 
 @app.route("/teams")
 def index():

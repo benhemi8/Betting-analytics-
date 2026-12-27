@@ -83,19 +83,16 @@
   const season = {{ season|tojson }};
   const state = { metric: 'adj_net_epa', window: 0, view: 'ranks', teams: {{ picked|tojson }} };
   let chart, data;
-  function visible(hex) {
-    const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
-    if ((0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.35) return hex;
-    const mix = c => Math.round(c * 0.6);
-    return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
-  }
+  // Picked teams get fixed, clearly different colors in the order they were picked. Team colors were
+  // too alike (CAR, LAC and LA are all light blues), so lines couldn't be told apart.
+  const PALETTE = ['#17221E', '#B3261E', '#1F5FA8', '#2E7D4F', '#B7791F', '#6B4FA0'];
   function fmt(v) { return v == null ? '-' : (data.fmt.includes('+') && v > 0 ? '+' : '') + v.toFixed(data.fmt.includes('3') ? 3 : data.fmt.includes('2') ? 2 : 1); }
   function draw() {
     if (!window.Chart || !data) return;
     const ranks = state.view === 'ranks';
     const dashes = [[], [6, 4], [2, 3], [10, 4], [4, 2, 1, 2], [1, 3]];
     const sets = state.teams.filter(t => data.teams[t]).map((t, i) => ({
-      label: t, data: data.teams[t][state.view], borderColor: visible(data.colors[t]), backgroundColor: visible(data.colors[t]),
+      label: t, data: data.teams[t][state.view], borderColor: PALETTE[i % PALETTE.length], backgroundColor: PALETTE[i % PALETTE.length],
       borderWidth: 3, tension: 0.25, pointRadius: 4, spanGaps: true, borderDash: dashes[i % dashes.length] }));
     const n = Object.keys(data.teams).length;
     const y = ranks ? { reverse: true, min: 1, max: n, ticks: { stepSize: 4, callback: v => '#' + v } }
@@ -103,9 +100,14 @@
     const cfg = { type: 'line', data: { labels: data.weeks.map(w => 'Wk ' + w), datasets: sets },
       options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
         scales: { x: { grid: { display: false } }, y },
-        plugins: { tooltip: { callbacks: { label: c => {
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => {
           const t = data.teams[c.dataset.label], i = c.dataIndex;
           return `${c.dataset.label}: #${t.ranks[i] ?? '-'} (${fmt(t.values[i])})`; } } } } } };
+    // Picked chips take their line's color, so the buttons work as the legend.
+    document.querySelectorAll('#rkTeams button').forEach(b => {
+      const i = state.teams.indexOf(b.dataset.t);
+      if (i >= 0) b.style.setProperty('--team', PALETTE[i % PALETTE.length]);
+    });
     if (chart) chart.destroy();
     chart = new Chart(document.getElementById('rkChart'), cfg);
   }

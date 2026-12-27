@@ -3,6 +3,12 @@
 # Product name, shown in the top bar and page titles. Benjamin picked it on 2026-12-27 (first "Linework", then "Linework Analytics").
 BRAND = "Linework Analytics"
 
+# The public address, for link previews (og:url, og:image). The site is served there through the Cloudflare Worker.
+SITE_URL = "https://www.lineworka.com"
+
+# One plain line on what the site is: the home page says it first, and link previews and search results use it.
+DESCRIPTION = "NFL team and player numbers for every game this week, next to the book's line."
+
 # How the model did against closing lines on games it never saw (2023 through 2026 week 16).
 # Source: research/RESULTS.md from the Quant Analyst's backtest. Update these when the test is re-run.
 MODEL_TEST = dict(

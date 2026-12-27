@@ -106,6 +106,44 @@ def load_pbp(season):
     df = pd.read_csv(os.path.join(DATA_DIR, f"pbp_{season}.csv.gz"), low_memory=False)
     if "season_type" in df.columns:
         df = df[df["season_type"] == "REG"]
+    return full_names(df, season)
+
+
+# Play-by-play names are short ("J.Love"). Where a play carries the player's id, use the full name from that
+# season's roster (data/rosters.csv.gz); otherwise, or with no roster, at least add the space ("J. Love").
+NAME_ID_COLUMNS = [("passer_player_name", "passer_player_id"), ("rusher_player_name", "rusher_player_id"),
+                   ("receiver_player_name", "receiver_player_id"), ("td_player_name", "td_player_id")]
+SHORT_NAME_COLUMNS = ["sack_player_name", "half_sack_1_player_name", "half_sack_2_player_name",
+                      "interception_player_name"]
+
+
+def roster_names(season):
+    """gsis_id -> full name for one season ({} when there is no roster file or it can't be read)."""
+    path = os.path.join(DATA_DIR, "rosters.csv.gz")
+    try:
+        r = pd.read_csv(path, usecols=["season", "gsis_id", "full_name"])
+    except (OSError, ValueError):
+        return {}
+    r = r[(r["season"] == season) & r["gsis_id"].notna() & r["full_name"].notna()]
+    return r.drop_duplicates("gsis_id", keep="last").set_index("gsis_id")["full_name"].to_dict()
+
+
+def spaced(name):
+    """'J.Love' -> 'J. Love'; leaves anything else alone."""
+    return re.sub(r"^([A-Z][a-z]?)\.(?=[A-Z][a-z])", r"\1. ", name) if isinstance(name, str) else name
+
+
+def full_names(df, season):
+    names = roster_names(season)
+    df = df.copy()
+    for name_col, id_col in NAME_ID_COLUMNS:
+        if name_col not in df.columns:
+            continue
+        short = df[name_col].map(spaced)
+        df[name_col] = df[id_col].map(names).fillna(short) if id_col in df.columns and names else short
+    for col in SHORT_NAME_COLUMNS:
+        if col in df.columns:
+            df[col] = df[col].map(spaced)
     return df
 
 

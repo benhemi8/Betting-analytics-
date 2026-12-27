@@ -69,6 +69,8 @@ KEEP = [
     "down", "third_down_converted", "third_down_failed", "yardline_100", "fixed_drive", "fixed_drive_result",
     "first_down", "air_yards", "pass_length", "pass_location", "run_location", "run_gap",
     "weather", "temp", "wind", "roof",
+    # Game situation, for splits by down and distance, quarter and score, and the garbage-time filter.
+    "ydstogo", "qtr", "score_differential", "wp", "half_seconds_remaining",
 ]
 
 
@@ -84,6 +86,8 @@ def fetch(season):
     resp.raise_for_status()
     df = pd.read_parquet(io.BytesIO(resp.content))
     df = df[[c for c in KEEP if c in df.columns]]
+    if "wp" in df.columns:
+        df["wp"] = df["wp"].round(3)  # 3 decimals is plenty for a garbage-time cutoff and keeps the file small
     out = os.path.join(DATA_DIR, f"pbp_{season}.csv.gz")
     df.to_csv(out, index=False, compression="gzip")
     print(f"  saved {len(df):,} plays through week {int(df['week'].max())} -> {out}")
@@ -276,7 +280,7 @@ def _has_all_columns(path):
     if not os.path.exists(path):
         return False
     have = set(pd.read_csv(path, nrows=0).columns)
-    return {"first_down", "air_yards", "pass_location", "run_gap"} <= have
+    return {"first_down", "air_yards", "pass_location", "run_gap", "ydstogo", "wp"} <= have
 
 
 def main(argv):

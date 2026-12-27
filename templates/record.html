@@ -10,8 +10,8 @@
 {% macro games_table(groups) %}
 <table class="slate rec-table">
   <thead>
-    <tr><th rowspan="2">Kickoff</th><th rowspan="2">Game</th><th class="grp split" colspan="3">Spread</th><th class="grp split" colspan="3">Total</th><th class="split" rowspan="2">Saved</th></tr>
-    <tr><th class="num split">Book</th><th class="num">Ours</th><th class="num">Result</th><th class="num split">Book</th><th class="num">Ours</th><th class="num">Result</th></tr>
+    <tr><th rowspan="2">Kickoff</th><th rowspan="2">Game</th><th class="grp split" colspan="3">Spread</th><th class="grp split" colspan="3">Total</th><th class="split" rowspan="2">Saved at</th></tr>
+    <tr><th class="num split">Line when saved</th><th class="num">Ours</th><th class="num">Result</th><th class="num split">Line when saved</th><th class="num">Ours</th><th class="num">Result</th></tr>
   </thead>
   {% for label, rows in groups %}
   <tbody>
@@ -21,13 +21,13 @@
       <td class="t">{{ r.kickoff or "Kickoff not listed" }}</td>
       <td class="game"><a href="{{ url_for('matchup', home=r.home, away=r.away, season=season) }}">
         <span class="chip" style="background: {{ team_color(r.away) }}"></span><span class="tm">{{ r.away }}</span>{% if r.final %}<span class="rec final">{{ ((r.final[1] - r.final[0]) / 2)|int }}</span>{% endif %}<span class="at">at</span><span class="chip" style="background: {{ team_color(r.home) }}"></span><span class="tm">{{ r.home }}</span>{% if r.final %}<span class="rec final">{{ ((r.final[1] + r.final[0]) / 2)|int }}</span>{% endif %}</a></td>
-      <td class="num split" data-k="Spread, book">{{ r.book or 'No line yet' }}</td>
+      <td class="num split" data-k="Spread, line when saved">{{ r.book or 'No line yet' }}</td>
       <td class="num ours" data-k="Ours">{{ r.ours or 'Even' }}</td>
       <td class="num" data-k="Result">{{ result(r, 'spread') }}</td>
-      <td class="num split" data-k="Total, book">{{ '%g'|format(r.total) if r.total is not none else 'No line yet' }}</td>
+      <td class="num split" data-k="Total, line when saved">{{ '%g'|format(r.total) if r.total is not none else 'No line yet' }}</td>
       <td class="num ours" data-k="Ours">{{ r.our_total if r.our_total is not none else '-' }}</td>
       <td class="num" data-k="Result">{{ result(r, 'total') }}</td>
-      <td class="split saved" data-k="Saved">{{ r.saved }}</td>
+      <td class="split saved" data-k="Saved at">{{ r.saved }}</td>
     </tr>
     {% if r.notes %}<tr class="rnote"><td colspan="9">{{ r.notes|join(' ') }}</td></tr>{% endif %}
     {% endfor %}
@@ -91,7 +91,7 @@
 {% if weeks %}
 <section class="section">
   <h2>Saved games</h2>
-  <p class="hint rec-hint">Times are Eastern. Saved is when we last took the numbers before kickoff. "No side" means our number matched the line exactly. Games further out are saved again each morning until 10 minutes before kickoff, so their numbers can still change.</p>
+  <p class="hint rec-hint">Times are Eastern. "Saved at" is when we last took the numbers before kickoff, and "Line when saved" is the book's line at that moment. Lines move, so it can differ from the line on the game pages, which show the latest one. We grade against the line we saved. "No side" means our number matched the line exactly. Games further out are saved again each morning until 10 minutes before kickoff, so their numbers can still change.</p>
   {% set items = weeks|dictsort %}
   {{ games_table([(week_label(items[0][0]), items[0][1])]) }}
   {% for w, rows in items[1:] %}

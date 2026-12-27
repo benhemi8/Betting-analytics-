@@ -12,8 +12,10 @@ import our_numbers as our
 import schedule as sc
 import settings
 import situations as sit
+import visits
 
 app = Flask(__name__)
+visits.init_app(app)  # private page-view totals in data/visits.sqlite3; read with: python visits.py
 
 
 @functools.lru_cache(maxsize=None)

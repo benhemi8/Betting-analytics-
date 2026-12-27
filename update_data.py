@@ -9,6 +9,10 @@ every stadium (data/stadium_climate.csv), kickoff forecasts for the next week of
 games (data/forecast.json), closing betting lines for every game since 1999
 (data/lines_history.csv.gz) and the official weekly injury reports (data/injuries.csv.gz).
 
+A line the source has blanked is never erased: the last known spread, total and prices are kept with
+the time the source last showed them (spread_seen_utc, total_seen_utc, moneyline_seen_utc). Lines saved by
+hand in line_snapshots/ fill gaps the same way; they are never estimates.
+
 The app only reads the small files in data/, so run this wherever you have
 internet access (your own computer, or PythonAnywhere) and upload the resulting files.
 """
@@ -37,6 +41,15 @@ LINES_KEEP = ["game_id", "season", "game_type", "week", "gameday", "away_team", 
               "div_game", "away_rest", "home_rest", "spread_line", "away_spread_odds", "home_spread_odds",
               "total_line", "over_odds", "under_odds", "away_moneyline", "home_moneyline",
               "away_qb_name", "home_qb_name"]
+# Betting lines come in three groups. A group is taken whole from one place, so a spread is never paired with
+# another day's prices. Each group gets a "<group>_seen_utc" column: the last time the source showed it.
+LINE_GROUPS = {
+    "spread": ["spread_line", "away_spread_odds", "home_spread_odds"],
+    "total": ["total_line", "over_odds", "under_odds"],
+    "moneyline": ["away_moneyline", "home_moneyline"],
+}
+LINE_SEEN = [f"{k}_seen_utc" for k in LINE_GROUPS]
+SNAPSHOT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "line_snapshots")
 INJURY_URL = "https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_{season}.csv"
 INJURY_KEEP = ["season", "game_type", "team", "week", "gsis_id", "position", "full_name",
                "report_primary_injury", "report_status", "practice_primary_injury", "practice_status",
@@ -85,9 +98,9 @@ def fetch_schedule(seasons):
     print("Downloading schedule...")
     resp = requests.get(SCHEDULE_URL, timeout=120)
     resp.raise_for_status()
-    g = pd.read_csv(io.BytesIO(resp.content))
+    g = keep_known_lines(pd.read_csv(io.BytesIO(resp.content)))
     # Regular season plus playoff games (Wild Card, Divisional, Conference, Super Bowl) once they're set.
-    sched = g[g["season"].isin(seasons) & g["game_type"].isin(["REG", "WC", "DIV", "CON", "SB"])][SCHEDULE_KEEP]
+    sched = g[g["season"].isin(seasons) & g["game_type"].isin(["REG", "WC", "DIV", "CON", "SB"])][SCHEDULE_KEEP + LINE_SEEN]
     sched.to_csv(os.path.join(DATA_DIR, "schedule.csv"), index=False)
     print(f"  saved {len(sched)} games")
 
@@ -98,10 +111,73 @@ def fetch_schedule(seasons):
     climate.to_csv(os.path.join(DATA_DIR, "stadium_climate.csv"), index=False)
 
     # Every game since 1999 with its closing line, for model building and back-testing.
-    lines = g[g["game_type"].isin(["REG", "WC", "DIV", "CON", "SB"])][[c for c in LINES_KEEP if c in g.columns]]
+    lines = g[g["game_type"].isin(["REG", "WC", "DIV", "CON", "SB"])][[c for c in LINES_KEEP + LINE_SEEN
+                                                                         if c in g.columns]]
     lines.to_csv(os.path.join(DATA_DIR, "lines_history.csv.gz"), index=False, compression="gzip")
     print(f"  saved closing lines for {lines['spread_line'].notna().sum():,} games since {lines['season'].min()}")
     return sched
+
+
+def _known_lines():
+    """Lines we already have: the last saved lines_history, then any saved snapshots in line_snapshots/.
+
+    Returns one row per game_id with the line columns and <group>_seen_utc. The newest sighting of each
+    group wins. Rows from an old lines_history with no seen time keep a blank time (unknown).
+    """
+    frames = []
+    path = os.path.join(DATA_DIR, "lines_history.csv.gz")
+    if os.path.exists(path):
+        frames.append(pd.read_csv(path))
+    if os.path.isdir(SNAPSHOT_DIR):
+        for name in sorted(os.listdir(SNAPSHOT_DIR)):
+            if name.endswith(".csv"):
+                snap = pd.read_csv(os.path.join(SNAPSHOT_DIR, name))
+                for seen in LINE_SEEN:  # a snapshot has one seen_utc for the whole row
+                    snap[seen] = snap["seen_utc"]
+                frames.append(snap.drop(columns="seen_utc"))
+    if not frames:
+        return pd.DataFrame(columns=["game_id"])
+    out = None
+    for group, cols in LINE_GROUPS.items():
+        seen = f"{group}_seen_utc"
+        parts = [f.reindex(columns=["game_id", *cols, seen]) for f in frames]
+        d = pd.concat(parts, ignore_index=True).dropna(subset=[cols[0]])
+        # Newest sighting first; a blank time counts as oldest. Later frames win ties (snapshots are newer).
+        d["_order"] = range(len(d))
+        d = d.sort_values([seen, "_order"], ascending=[False, False], na_position="last")
+        d = d.drop_duplicates("game_id").drop(columns="_order").set_index("game_id")
+        out = d if out is None else out.join(d, how="outer")
+    return out.reset_index()
+
+
+def keep_known_lines(g, now=None):
+    """Never let a blank in the source erase a line we already have.
+
+    For each game and line group: if the source has the line, take it and stamp it as seen now.
+    If the source is blank, keep the last known line and its seen time. Nothing is ever estimated.
+    """
+    now = now or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    known = _known_lines().set_index("game_id")
+    g = g.copy()
+    restored = 0
+    for group, cols in LINE_GROUPS.items():
+        seen = f"{group}_seen_utc"
+        for c in cols:
+            if c not in g.columns:
+                g[c] = pd.NA
+        has = g[cols[0]].notna()
+        g[seen] = None
+        g.loc[has, seen] = now
+        if known.empty or cols[0] not in known.columns:
+            continue
+        k = known.reindex(g["game_id"])
+        fill = ~has.to_numpy() & k[cols[0]].notna().to_numpy()
+        for c in cols + [seen]:
+            g.loc[fill, c] = k[c].to_numpy()[fill]
+        restored += int(fill.sum())
+    if restored:
+        print(f"  kept {restored} last-known line groups the source had blanked")
+    return g
 
 
 def fetch_injuries(seasons):

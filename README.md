@@ -48,7 +48,23 @@ the next 8 days (`data/forecast.json`, from the US National Weather Service, or 
 The schedule includes playoff games once the NFL sets them. Last, it writes `data/status.json` with the refresh time
 and the latest week, which the site footer shows.
 
-## Deploy to PythonAnywhere
+## Release to the live site (GitHub Actions)
+The **Deploy to PythonAnywhere** workflow releases `main` to https://nflapp-benjimeier.pythonanywhere.com.
+Start it from the repository's **Actions** tab with **Run workflow** (it never runs on its own). It needs the
+PythonAnywhere API token saved as the repository secret `PYTHON_ANYWHERE_KEY`.
+
+- **deploy** backs up the live code (kept as a workflow artifact for 90 days), uploads this commit to
+  `~/nfl-app-next`, then runs `deploy/release.sh` on PythonAnywhere: it copies the live data in, runs
+  `update_data.py` once, checks the pages, moves the old site to `~/nfl-app-backups/before-release-<time>`,
+  swaps the new copy in and reloads. If any step fails, the live site is left as it was.
+- **rollback** puts back the site from before the last deploy. The same thing can be done in a PythonAnywhere
+  Bash console with `bash ~/nfl-app-backups/rollback.sh`.
+
+PythonAnywhere's API can't run commands directly, so the workflow adds a one-off scheduled task a few minutes
+ahead, reads its output from `~/nfl-app-release.log`, and removes the task afterwards. Pull requests that change
+the deploy files only run a read-only check that the token works.
+
+## Deploy to PythonAnywhere by hand
 1. Upload `nfl-app.zip` on the **Files** tab, then in a **Bash console** run
    `unzip nfl-app.zip -d ~/` so the code lives in `~/nfl-app`.
 2. In the same console: `pip3.10 install --user flask pandas requests pyarrow`

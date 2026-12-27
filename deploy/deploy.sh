@@ -1,0 +1,154 @@
+#!/bin/bash
+# Runs on GitHub Actions (see .github/workflows/deploy.yml). Talks to the PythonAnywhere API.
+#   deploy.sh check     read-only: confirm the token works and the web app exists
+#   deploy.sh deploy    back up the live code, upload this commit, run deploy/release.sh there, check pages
+#   deploy.sh rollback  run deploy/rollback.sh there, check pages
+# Needs PA_TOKEN in the environment. It is only ever sent in a request header, never printed.
+set -euo pipefail
+ACTION=${1:-check}
+: "${PA_TOKEN:?No PythonAnywhere token: the repository secret PYTHON_ANYWHERE_KEY is not set}"
+# Accept the secret saved either as the bare token or as "Token <token>", with stray spaces or newlines.
+PA_TOKEN=${PA_TOKEN#"Token "}
+PA_TOKEN=${PA_TOKEN#"token "}
+PA_TOKEN=$(printf '%s' "$PA_TOKEN" | tr -d '[:space:]')
+[ -n "$PA_TOKEN" ] || { echo "The PythonAnywhere token secret is empty" >&2; exit 1; }
+PA_USER=benjimeier
+DOMAIN=nflapp-benjimeier.pythonanywhere.com
+SITE=${SITE_OVERRIDE:-https://$DOMAIN}
+API=${API_OVERRIDE:-https://www.pythonanywhere.com/api/v0/user/$PA_USER}
+POLL=${POLL_SECONDS:-20}
+H=/home/$PA_USER
+LIVE=$H/nfl-app
+NEXT=$H/nfl-app-next
+LOG=$H/nfl-app-release.log
+RID=${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}
+TMP=$(mktemp -d)
+AUTH="Authorization: Token $PA_TOKEN"
+TASK_ID=""
+
+# api METHOD PATH [curl args...]: prints the response body; retries network errors and 5xx.
+api() {
+  local method=$1 path=$2 code=000 try
+  shift 2
+  for try in 1 2 3 4 5; do
+    code=$(curl -sS -o "$TMP/body" -w '%{http_code}' -X "$method" -H "$AUTH" "$@" "$API/$path" 2>"$TMP/err") || code=000
+    if [[ $code =~ ^2 ]]; then cat "$TMP/body"; return 0; fi
+    if [[ $code =~ ^4 ]]; then break; fi
+    sleep $((try * 3))
+  done
+  echo "PythonAnywhere API: $method $path answered HTTP $code" >&2
+  return 1
+}
+
+exists() { api GET "files/path$1" >/dev/null 2>&1; }
+
+cleanup() {
+  if [ -n "$TASK_ID" ]; then
+    api DELETE "schedule/$TASK_ID/" >/dev/null && echo "Removed the temporary scheduled task $TASK_ID" \
+      || echo "::warning::Could not remove temporary scheduled task $TASK_ID; delete it on the Tasks tab"
+  fi
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+check_access() {
+  api GET webapps/ > "$TMP/webapps.json"
+  python3 - "$TMP/webapps.json" "$DOMAIN" <<'PY'
+import json, sys
+apps = [w["domain_name"] for w in json.load(open(sys.argv[1]))]
+if sys.argv[2] not in apps:
+    sys.exit(f"Token works, but there is no web app called {sys.argv[2]} (found: {apps})")
+print(f"Token works. Web app {sys.argv[2]} found.")
+PY
+}
+
+backup_live_code() {
+  # Off-site copy of the live code (not data/) kept as a workflow artifact.
+  mkdir -p backup
+  api GET "files/tree/?path=$LIVE" > "$TMP/tree.json"
+  python3 - "$TMP/tree.json" "$LIVE/" > "$TMP/files.txt" <<'PY'
+import json, sys
+root = sys.argv[2]
+for p in json.load(open(sys.argv[1])):
+    rel = p[len(root):]
+    if p.endswith("/") or rel.startswith("data/") or "__pycache__" in rel or rel.endswith((".pyc", ".zip")):
+        continue
+    print(rel)
+PY
+  local n=0 rel
+  while read -r rel; do
+    mkdir -p "backup/$(dirname "$rel")"
+    api GET "files/path$LIVE/$rel" > "backup/$rel"
+    n=$((n + 1))
+  done < "$TMP/files.txt"
+  echo "Backed up $n live code files (kept as a workflow artifact)."
+}
+
+upload_code() {
+  # Everything tracked in git except data and dev-only folders.
+  local n=0 f
+  while read -r f; do
+    api POST "files/path$NEXT/$f" -F "content=@$f" >/dev/null
+    n=$((n + 1))
+  done < <(git ls-files | grep -Ev '^(data|research|tests|\.github)/' | grep -Ev '^\.gitignore$')
+  echo "Uploaded $n files to $NEXT."
+}
+
+run_on_pythonanywhere() {
+  # PythonAnywhere's API cannot run a command directly, so a one-off daily task is scheduled a few
+  # minutes ahead, its output is read from $LOG, and the task is removed again afterwards.
+  local script=$1 ok=$2 failed=$3 when hour minute i
+  when=$(date -u -d '+3 minutes' +%H:%M)
+  hour=${when%:*}; minute=${when#*:}
+  api POST schedule/ \
+    --data-urlencode "command=RELEASE_ID=$RID bash $script > $LOG 2>&1" \
+    --data-urlencode "description=One-off from GitHub Actions run $RID (removed automatically)" \
+    -d enabled=true -d interval=daily -d hour=$((10#$hour)) -d minute=$((10#$minute)) > "$TMP/task.json"
+  TASK_ID=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$TMP/task.json")
+  echo "Scheduled task $TASK_ID for $when UTC to run $script"
+  for i in $(seq 1 $((1500 / POLL))); do
+    sleep "$POLL"
+    if api GET "files/path$LOG" > "$TMP/log.txt" 2>/dev/null && grep -q " $RID" "$TMP/log.txt"; then
+      if grep -q "^$ok $RID" "$TMP/log.txt"; then cat "$TMP/log.txt"; return 0; fi
+      if grep -q "^$failed $RID" "$TMP/log.txt"; then cat "$TMP/log.txt"; return 1; fi
+    fi
+  done
+  echo "No result after 25 minutes. Last log:"; cat "$TMP/log.txt" 2>/dev/null || true
+  return 1
+}
+
+check_pages() {
+  local bad=0 u code
+  for u in / /games /matchup /team/KC "/team/KC?season=2025" /players /trends /defense /weather /static/style.css; do
+    code=$(curl -s -o /dev/null -m 120 -w '%{http_code} %{time_total}s' "$SITE$u") || code="000"
+    echo "$SITE$u -> $code"
+    [[ $code == 200* ]] || bad=1
+  done
+  return $bad
+}
+
+case "$ACTION" in
+  check)
+    check_access
+    ;;
+  deploy)
+    check_access
+    if exists "$NEXT/"; then
+      echo "::error::$NEXT already exists on PythonAnywhere (left from an earlier run). Move it away first."
+      exit 1
+    fi
+    backup_live_code
+    upload_code
+    run_on_pythonanywhere "$NEXT/deploy/release.sh" "RELEASE OK" "RELEASE FAILED"
+    check_pages
+    echo "Released $(git rev-parse --short HEAD). To undo, run this workflow with action rollback."
+    ;;
+  rollback)
+    check_access
+    exists "$H/nfl-app-backups/rollback.sh" || { echo "::error::No rollback script on PythonAnywhere yet"; exit 1; }
+    run_on_pythonanywhere "$H/nfl-app-backups/rollback.sh" "ROLLBACK OK" "ROLLBACK FAILED"
+    check_pages
+    ;;
+  *)
+    echo "Unknown action: $ACTION" >&2; exit 2 ;;
+esac

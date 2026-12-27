@@ -5,6 +5,8 @@
 #   deploy.sh rollback  run deploy/rollback.sh there, check pages
 #   deploy.sh status    read-only: run deploy/status.sh there (state files, track record, visit totals)
 #   deploy.sh domain-status  read-only: web apps on the account, DNS and HTTPS for the custom domain
+#   deploy.sh refresh-setup  start the game-day refresh (quick_refresh.py): an always-on task if the plan
+#                            has one, otherwise hourly scheduled tasks; never touches the 10:00 UTC task
 #   deploy.sh domain-setup   add NEW_DOMAIN as a second web app serving the same code; never changes
 #                            or deletes an existing web app
 # With SEED_B64 and SEED_SHA256 set, deploy first puts that file at ~/nfl-app-state/track_record.csv,
@@ -217,6 +219,95 @@ domain_setup() {
   echo "Certificate PythonAnywhere offers for $NEW_DOMAIN: $(echo | timeout 20 openssl s_client -connect "$ip:443" -servername "$NEW_DOMAIN" 2>/dev/null | openssl x509 -noout -subject 2>/dev/null || echo none)"
 }
 
+# ---- Game-day refresh (quick_refresh.py) ----
+QUICK="$LIVE/quick_refresh.py"
+REFRESH_MINUTES="0 20 40"   # hourly fallback: one task at each of these minutes
+
+refresh_ids() {  # ids of always-on tasks running quick_refresh.py
+  api GET always_on/ 2>/dev/null | python3 -c 'import json,sys
+for t in json.load(sys.stdin): print(t["id"]) if "quick_refresh.py" in t.get("command", "") else None' || true
+}
+
+show_refresh_tasks() {
+  echo "Always-on tasks:"
+  api GET always_on/ 2>/dev/null | python3 -c 'import json,sys
+ts = json.load(sys.stdin)
+for t in ts: print("-", {k: t.get(k) for k in ("id", "command", "enabled", "state", "description")})
+print("- none") if not ts else None' || echo "- (could not list)"
+  echo "Scheduled tasks running quick_refresh.py:"
+  api GET schedule/ 2>/dev/null | python3 -c 'import json,sys
+ts = [t for t in json.load(sys.stdin) if "quick_refresh.py" in t.get("command", "")]
+for t in ts: print("-", {k: t.get(k) for k in ("id", "command", "interval", "minute", "enabled")})
+print("- none") if not ts else None' || echo "- (could not list)"
+}
+
+show_refresh_log() {  # the newest lines PythonAnywhere logged for the refresh task(s)
+  local id f found=0
+  api GET "files/path/var/log/" > "$TMP/varlog.json" 2>/dev/null || { echo "(could not list /var/log)"; return 0; }
+  for id in "$@"; do
+    for f in $(python3 -c 'import json,sys; print(" ".join(n for n in json.load(open(sys.argv[1])) if sys.argv[2] in n))' "$TMP/varlog.json" "$id"); do
+      found=1; echo "-- /var/log/$f (last lines)"
+      api GET "files/path/var/log/$f" 2>/dev/null | tail -n 8 || echo "(could not read)"
+    done
+  done
+  [ $found = 1 ] || echo "(no log file for task(s) $* in /var/log yet)"
+}
+
+refresh_setup() {
+  local ids code m existing body
+  exists "$QUICK" || { echo "::error::$QUICK isn't on the live site yet; release main first"; exit 1; }
+  ids=$(refresh_ids)
+  if [ -n "$ids" ]; then
+    echo "The always-on refresh task already exists: $ids"
+  else
+    code=$(curl -sS -o "$TMP/ao.json" -w '%{http_code}' -X POST -H "$AUTH" \
+      --data-urlencode "command=python3.13 $QUICK --loop" \
+      --data-urlencode "description=Linework game-day refresh: scores and lines every 10 minutes around kickoffs" \
+      -d enabled=true "$API/always_on/") || code=000
+    if [[ $code =~ ^2 ]]; then
+      ids=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$TMP/ao.json")
+      echo "Created always-on task $ids: python3.13 $QUICK --loop"
+    else
+      echo "PythonAnywhere would not create an always-on task (HTTP $code): $(head -c 300 "$TMP/ao.json")"
+      echo "Using hourly scheduled tasks at minutes $REFRESH_MINUTES instead."
+      api GET schedule/ > "$TMP/sched.json"
+      for m in $REFRESH_MINUTES; do
+        existing=$(python3 -c 'import json,sys
+print(" ".join(str(t["id"]) for t in json.load(open(sys.argv[1])) if "quick_refresh.py" in t.get("command", "") and t.get("interval") == "hourly" and int(t.get("minute", -1)) == int(sys.argv[2])))' "$TMP/sched.json" "$m")
+        if [ -n "$existing" ]; then echo "Hourly task at :$(printf %02d "$m") already exists ($existing)."; continue; fi
+        body=$(api POST schedule/ --data-urlencode "command=python3.13 $QUICK" \
+          --data-urlencode "description=Linework game-day refresh (scores and lines), hourly at :$(printf %02d "$m")" \
+          -d enabled=true -d interval=hourly -d minute="$m")
+        echo "Created hourly task $(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["id"])' "$body") at :$(printf %02d "$m")."
+      done
+    fi
+  fi
+  show_refresh_tasks
+  if [ -n "$ids" ]; then
+    echo "Waiting for the first check to be logged..."
+    local i
+    for i in 1 2 3 4 5 6 7 8; do
+      sleep 20
+      if api GET "files/path/var/log/" 2>/dev/null | grep -q "$ids"; then break; fi
+    done
+    sleep 10
+    show_refresh_log $ids
+  fi
+}
+
+restart_refresh() {  # after a release or rollback, so the always-on refresh runs the new code
+  local id
+  for id in $(refresh_ids); do
+    if api POST "always_on/$id/restart/" >/dev/null 2>&1; then
+      echo "Restarted always-on refresh task $id."
+    elif api PATCH "always_on/$id/" -d enabled=false >/dev/null && sleep 5 && api PATCH "always_on/$id/" -d enabled=true >/dev/null; then
+      echo "Restarted always-on refresh task $id (turned off and on)."
+    else
+      echo "::warning::Could not restart always-on task $id; restart it on the Tasks tab so it runs the new code."
+    fi
+  done
+}
+
 upload_code() {
   # Everything tracked in git except data and dev-only folders.
   local n=0 f
@@ -300,6 +391,7 @@ case "$ACTION" in
     upload_code
     run_on_pythonanywhere "$NEXT/deploy/release.sh" "RELEASE OK" "RELEASE FAILED"
     reload_site
+    restart_refresh
     check_pages
     echo "Released $(git rev-parse --short HEAD). To undo, run this workflow with action rollback."
     ;;
@@ -308,6 +400,7 @@ case "$ACTION" in
     exists "$H/nfl-app-backups/rollback.sh" || { echo "::error::No rollback script on PythonAnywhere yet"; exit 1; }
     run_on_pythonanywhere "$H/nfl-app-backups/rollback.sh" "ROLLBACK OK" "ROLLBACK FAILED"
     reload_site
+    restart_refresh
     check_pages
     ;;
   domain-status)
@@ -318,10 +411,20 @@ case "$ACTION" in
     check_access
     domain_setup
     ;;
+  refresh-setup)
+    check_access
+    refresh_setup
+    ;;
+  refresh-status)
+    check_access
+    show_refresh_tasks
+    show_refresh_log $(refresh_ids) $(api GET schedule/ 2>/dev/null | python3 -c 'import json,sys; print(" ".join(str(t["id"]) for t in json.load(sys.stdin) if "quick_refresh.py" in t.get("command", "")))' || true)
+    ;;
   status)
     check_access
     exists "$LIVE/deploy/status.sh" || { echo "::error::The live site has no deploy/status.sh yet"; exit 1; }
     run_on_pythonanywhere "$LIVE/deploy/status.sh" "STATUS OK" "STATUS FAILED"
+    show_refresh_tasks
     ;;
   *)
     echo "Unknown action: $ACTION" >&2; exit 2 ;;

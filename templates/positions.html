@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Yards allowed to {{ groups[group]|lower }} · {{ BRAND }}{% endblock %}
+{% macro n(v, d=1) %}{{ ('%.' ~ d ~ 'f')|format(v) if v == v and v is not none else '-' }}{% endmacro %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Yards allowed by position</h1>
+    <p class="lede">What each defense gives up per game to running backs, wide receivers and tight ends, from the {{ season }} regular season through week {{ week }}. Rank 1 allows the least.</p>
+  </div>
+  <div class="head-controls">
+    <div class="tabs" aria-label="Position">
+      {% for g, label in {'RB': 'Backs', 'WR': 'Receivers', 'TE': 'Tight ends'}.items() %}<a class="{{ 'on' if g == group }}" href="{{ url_for('positions_page', season=season, group=g) }}" aria-label="{{ groups[g] }}" {% if g == group %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </div>
+  </div>
+</div>
+
+{% if not rows %}
+<p class="notice">Position numbers for {{ season }} aren't available yet. They need that season's roster, which the daily refresh downloads (or run <code>python update_data.py</code>).</p>
+{% else %}
+{% set lg = rows[0]['league_yards'] %}
+<section class="section pos-lead">
+  <div>
+    <h2>Gives up the most</h2>
+    <ul class="sit-spots">
+    {% for r in rows[:3] %}
+      <li>
+        <div class="sit-name"><a href="{{ url_for('team', abbr=r.team, season=season) }}#defense">{{ r.name }}</a></div>
+        <div class="sit-fig"><b>{{ n(r.yards) }}</b><span class="sit-lg">yards a game</span></div>
+        <div class="sit-note">{{ n(r.yards - lg) }} more than the league average of {{ n(lg) }}. {{ n(r.tds, 2) }} touchdowns a game, {{ r.games }} games.</div>
+      </li>
+    {% endfor %}
+    </ul>
+  </div>
+  <div>
+    <h2>Gives up the least</h2>
+    <ul class="sit-spots">
+    {% for r in rows[-3:]|reverse %}
+      <li>
+        <div class="sit-name"><a href="{{ url_for('team', abbr=r.team, season=season) }}#defense">{{ r.name }}</a></div>
+        <div class="sit-fig"><b>{{ n(r.yards) }}</b><span class="sit-lg">yards a game</span></div>
+        <div class="sit-note">{{ n(lg - r.yards) }} fewer than the league average of {{ n(lg) }}. {{ n(r.tds, 2) }} touchdowns a game, {{ r.games }} games.</div>
+      </li>
+    {% endfor %}
+    </ul>
+  </div>
+</section>
+
+<section class="section">
+  <h2>Every defense against {{ groups[group]|lower }}</h2>
+  <table class="compact sit-table pos-table">
+    <thead><tr><th>Defense</th>{% for c in cols %}<th class="num{{ ' wide' if not loop.first and c != 'tds' }}">{{ short[c] }}</th>{% if loop.first %}<th class="num">Rank</th>{% endif %}{% endfor %}</tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr><td><a href="{{ url_for('team', abbr=r.team, season=season) }}#defense"><span class="chip" style="background: {{ team_color(r.team) }}"></span>{{ r.team }}</a></td>
+      {% for c in cols %}<td class="num{{ ' wide' if not loop.first and c != 'tds' }}">{% if loop.first %}<b>{{ n(r[c]) }}</b>{% else %}{{ n(r[c], 2 if c == 'tds' else 1) }}{% endif %}</td>{% if loop.first %}<td class="num"><span class="rank {{ rank_cls(r.yards_rank) }}">{{ r.yards_rank }}</span></td>{% endif %}{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td>League</td>{% for c in cols %}<td class="num{{ ' wide' if not loop.first and c != 'tds' }}">{{ n(rows[0]['league_' ~ c], 2 if c == 'tds' else 1) }}</td>{% if loop.first %}<td></td>{% endif %}{% endfor %}</tr></tfoot>
+  </table>
+  <p class="small muted sit-foot">All numbers are per game. Most yards allowed first. Positions come from each team's roster, and fullbacks count as running backs. A touchdown counts for the player who scored it. Yards gained after a lateral aren't counted, which leaves out very little. On phones the table shows yards, rank and touchdowns; the rest is on wider screens.</p>
+</section>
+{% endif %}
+{% endblock %}

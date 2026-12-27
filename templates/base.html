@@ -49,6 +49,7 @@
 <nav class="subnav" aria-label="Insights">
   <a href="{{ url_for('trends', season=season) }}" class="{{ 'on' if sub == 'trends' }}">Trends</a>
   <a href="{{ url_for('defense', season=season) }}" class="{{ 'on' if sub == 'defense' }}">Defense</a>
+  <a href="{{ url_for('positions_page', season=season) }}" class="{{ 'on' if sub == 'positions' }}">Vs position</a>
   <a href="{{ url_for('weather') }}" class="{{ 'on' if sub == 'weather' }}">Weather</a>
 </nav>
 {% endif %}

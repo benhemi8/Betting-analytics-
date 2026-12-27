@@ -12,6 +12,7 @@ import our_numbers as our
 import schedule as sc
 import settings
 import situations as sit
+import allowed_by_position as abp
 import track_record as tr
 import visits
 
@@ -128,7 +129,7 @@ def team(abbr):
         bw_now=best_worst(weather_now), bw_multi=best_worst(weather_multi or []), active="teams",
         multi_label=" + ".join(str(s) for s in sorted(multi)), week=ns.last_week(season),
         trend=ns.team_trend(season, abbr), next_game=_next_game(season, abbr), **_team_defense(season, abbr),
-        **_situations(season, abbr))
+        **_situations(season, abbr), allowed=_team_allowed(season, abbr))
 
 
 def _sit_matchups(season, away, home):
@@ -582,6 +583,47 @@ def player(pid):
     log = ns.player_games(season).query("player_id == @pid").to_dict("records")
     return render_template("player.html", season=season, seasons=have, pid=pid, p=p, log=log,
                            n_players=len(pt), weather=ns.player_weather(pid), active="players")
+
+
+POS_COLS = {  # per-game columns for each group, in order; the first is the one the page sorts by
+    "RB": ["yards", "rush_yards", "rec_yards", "rush_att", "targets", "tds"],
+    "WR": ["yards", "rec_yards", "targets", "catches", "tds"],
+    "TE": ["yards", "rec_yards", "targets", "catches", "tds"],
+}
+POS_SHORT = {"yards": "Yards", "rush_yards": "Rush yds", "rec_yards": "Rec yds", "rush_att": "Carries",
+             "targets": "Targets", "catches": "Catches", "tds": "TDs"}
+
+
+def _allowed_table(season):
+    try:
+        t = abp.allowed(season)
+    except Exception:  # missing or damaged roster or play-by-play columns: the page says so
+        app.logger.exception("yards allowed by position can't be computed")
+        return None
+    return None if t is None or t.empty else t
+
+
+@app.route("/positions")
+def positions_page():
+    season, seasons = pick_season()
+    group = request.args.get("group", "WR").upper()
+    group = group if group in abp.GROUPS else "WR"
+    t = _allowed_table(season)
+    rows = []
+    if t is not None:
+        g = t[t["group"] == group].sort_values("yards", ascending=False)
+        rows = [dict(r, name=ns.TEAMS.get(r["team"], (r["team"],))[0]) for r in g.to_dict("records")]
+    return render_template("positions.html", season=season, seasons=seasons, rows=rows, group=group,
+                           groups=abp.GROUP_LABELS, cols=POS_COLS[group], short=POS_SHORT, labels=abp.STAT_LABELS,
+                           week=ns.last_week(season), active="insights", sub="positions")
+
+
+def _team_allowed(season, abbr):
+    t = _allowed_table(season)
+    if t is None:
+        return None
+    rows = t[t["team"] == abbr].set_index("group")
+    return [dict(rows.loc[g].to_dict(), group=g, label=abp.GROUP_LABELS[g]) for g in abp.GROUPS if g in rows.index] or None
 
 
 @app.route("/defense")

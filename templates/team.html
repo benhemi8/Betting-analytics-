@@ -188,6 +188,20 @@
 </section>
 {% endif %}
 
+{% if allowed %}
+<section class="section">
+  <div class="section-head"><h2>What they allow by position</h2><span class="hint">Per game. Rank 1 allows the least. <a href="{{ url_for('positions_page', season=season) }}">All defenses</a></span></div>
+  <table class="compact sit-table pos-team">
+    <thead><tr><th>Against</th><th class="num">Yards</th><th class="num">League</th><th class="num">Rank</th><th class="num">TDs</th><th class="num wide">Targets</th></tr></thead>
+    <tbody>
+    {% for a in allowed %}
+      <tr><td><a href="{{ url_for('positions_page', season=season, group=a.group) }}">{{ a.label }}</a></td><td class="num"><b>{{ '%.1f'|format(a.yards) }}</b></td><td class="num">{{ '%.1f'|format(a.league_yards) }}</td><td class="num"><span class="rank {{ rank_cls(a.yards_rank) }}">{{ a.yards_rank }}</span></td><td class="num">{{ '%.2f'|format(a.tds) }}</td><td class="num wide">{{ '%.1f'|format(a.targets) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
 <section class="section">
   <div class="section-head"><h2>Where they get beaten</h2><span class="hint">EPA allowed per play by zone · # is league rank, 1 = best</span></div>
   <div class="card zone-map">

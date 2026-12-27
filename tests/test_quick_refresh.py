@@ -133,7 +133,7 @@ def test_cut_off_download_is_refused_and_changes_nothing(data, monkeypatch):
     monkeypatch.setattr(u.requests, "get", lambda url, timeout: R())
     assert len(cut) > 6000
     result = q.run_once(now=at(17))
-    assert result.startswith("download failed") and "missing 500 games" in result
+    assert result.startswith("download failed") and "500 games we already have are missing" in result
     assert ((data / "schedule.csv").read_bytes(), (data / "lines_history.csv.gz").read_bytes()) == before
 
 
@@ -172,3 +172,38 @@ def test_truncated_file_is_refused_by_quick_and_daily_refresh(data, monkeypatch,
     with pytest.raises(ValueError):
         u.fetch_schedule([2026])                     # the daily refresh refuses it too
     assert ((data / "schedule.csv").read_bytes(), (data / "lines_history.csv.gz").read_bytes()) == before
+
+
+def test_moved_or_cancelled_games_are_accepted(data, monkeypatch):
+    full = _games(home_score=27)
+    u.write_schedule_files(full, [2026])
+    moved = full.copy()
+    moved.loc[moved["game_id"] == "2000_01_X5", "game_id"] = "2000_02_X5"  # moved a week: new id
+    moved = moved[moved["game_id"] != "2000_01_X6"]                       # cancelled: gone from the file
+    moved.loc[moved["game_id"] == GAME, "spread_line"] = -2.5              # and something real changed
+    _serve(monkeypatch, moved.to_csv(index=False).encode())
+    assert q.run_once(now=at(17)) == "updated"
+    assert _sched(data)["spread_line"] == -2.5
+
+
+def test_many_missing_games_are_still_refused(data, monkeypatch):
+    full = _games(home_score=27)
+    u.write_schedule_files(full, [2026])
+    _serve(monkeypatch, full.iloc[6:].to_csv(index=False).encode())  # 6 known games gone: more than a few
+    assert q.run_once(now=at(17)).startswith("download failed")
+
+
+def test_refused_schedule_does_not_stop_the_daily_refresh(data, monkeypatch):
+    ran = []
+    monkeypatch.setattr(u, "fetch", lambda season: ran.append("pbp"))
+
+    def refused(seasons):
+        raise ValueError("refusing the games file")
+    monkeypatch.setattr(u, "fetch_schedule", refused)
+    monkeypatch.setattr(u, "fetch_forecasts", lambda sched: ran.append(("forecasts", len(sched))))
+    monkeypatch.setattr(u, "fetch_injuries", lambda seasons: ran.append("injuries") or {})
+    monkeypatch.setattr(u, "fetch_rosters", lambda seasons: ran.append("rosters") or {})
+    monkeypatch.setattr(u, "write_status", lambda seasons, weeks=None: ran.append("status"))
+    u.main(["2026"])
+    assert ran[0] == "pbp" and ran[1][0] == "forecasts" and ran[1][1] > 0  # saved schedule used
+    assert ran[2:] == ["injuries", "rosters", "status"]

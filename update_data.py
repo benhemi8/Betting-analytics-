@@ -100,51 +100,62 @@ SCHEDULE_TYPES = ["REG", "WC", "DIV", "CON", "SB"]  # regular season plus playof
 SCHEDULE_MIN_ROWS = 5000  # the real games file has every game since 1999 (7,500+ rows)
 
 
+MAX_LOST_GAMES = 5  # nflverse sometimes moves (new id) or drops a game; a cut-off file loses hundreds
+
+
+def _looks_cut_off(text):
+    """True if the file doesn't end with a complete row (a transfer cut in the middle of a line)."""
+    if not text.endswith("\n"):
+        return True
+    import csv
+    lines = text.rstrip("\r\n").splitlines()
+    if len(lines) < 2:
+        return True
+    head, last = next(csv.reader([lines[0]])), next(csv.reader([lines[-1]]))
+    return len(last) != len(head)
+
+
 def download_games():
     """The nflverse games file (scores, kickoff times, betting lines) as a DataFrame.
 
     Raises if the download fails or the file looks wrong, so a caller never writes a bad file.
+    A few games may move (new id) or disappear between downloads; more than MAX_LOST_GAMES means a bad file.
     """
     resp = requests.get(SCHEDULE_URL, timeout=120)
     resp.raise_for_status()
-    g = pd.read_csv(io.BytesIO(resp.content))
+    text = resp.content.decode("utf-8", errors="replace")
+    if _looks_cut_off(text):
+        raise ValueError("games file ends in the middle of a row; refusing a cut-off download")
+    g = pd.read_csv(io.StringIO(text))
     missing = {"game_id", "season", "game_type", "home_score", "spread_line"} - set(g.columns)
     if missing or len(g) < SCHEDULE_MIN_ROWS or g["game_id"].duplicated().any():
         raise ValueError(f"games file looks wrong: {len(g)} rows, missing {sorted(missing)}")
-    # A cut-off or shrunken download can still have thousands of rows. Games never leave the real file,
-    # so refuse it if any game we already have is missing from it.
+    problems = []
     path = os.path.join(DATA_DIR, "lines_history.csv.gz")
     if os.path.exists(path):
         try:
             known = set(pd.read_csv(path, usecols=["game_id"])["game_id"])
-        except Exception:  # noqa: BLE001 - an unreadable saved file can't be compared; the download still has to pass the checks above
+        except Exception:  # noqa: BLE001 - an unreadable saved file can't be compared
             known = set()
         lost = known - set(g["game_id"])
-        if lost:
-            raise ValueError(f"games file is missing {len(lost)} games we already have "
-                             f"(e.g. {sorted(lost)[-1]}); refusing a cut-off download")
-    # Every season in the saved schedule must still have at least as many games.
+        if len(lost) > MAX_LOST_GAMES:
+            problems.append(f"{len(lost)} games we already have are missing (e.g. {sorted(lost)[-1]})")
     sched_path = os.path.join(DATA_DIR, "schedule.csv")
     if os.path.exists(sched_path):
         try:
-            saved = pd.read_csv(sched_path, usecols=["season", "game_type"])
+            saved = pd.read_csv(sched_path, usecols=["game_id", "season", "game_type", "home_score"])
         except Exception:  # noqa: BLE001 - unreadable: nothing to compare with
-            saved = pd.DataFrame(columns=["season", "game_type"])
+            saved = pd.DataFrame(columns=["game_id", "season", "game_type", "home_score"])
         have = saved[saved["game_type"].isin(SCHEDULE_TYPES)].groupby("season").size()
         new = g[g["game_type"].isin(SCHEDULE_TYPES)].groupby("season").size()
-        short = {int(k): (int(new.get(k, 0)), int(v)) for k, v in have.items() if new.get(k, 0) < v}
+        short = {int(k): (int(new.get(k, 0)), int(v)) for k, v in have.items() if v - new.get(k, 0) > MAX_LOST_GAMES}
         if short:
-            raise ValueError(f"games file has fewer games than we saved for seasons {short} (new, saved); "
-                             f"refusing a cut-off download")
-        # A final score never goes away either (a file cut in the middle of its last row would lose it).
-        try:
-            scored = pd.read_csv(sched_path, usecols=["game_id", "home_score"]).dropna(subset=["home_score"])
-        except Exception:  # noqa: BLE001
-            scored = pd.DataFrame(columns=["game_id"])
-        now_scored = set(g.loc[g["home_score"].notna(), "game_id"])
-        unscored = set(scored["game_id"]) - now_scored
-        if unscored:
-            raise ValueError(f"games file lost the final score of {len(unscored)} games; refusing it")
+            problems.append(f"seasons with far fewer games than saved (new, saved): {short}")
+        unscored = set(saved.dropna(subset=["home_score"])["game_id"]) - set(g.loc[g["home_score"].notna(), "game_id"])
+        if len(unscored) > MAX_LOST_GAMES:
+            problems.append(f"{len(unscored)} saved final scores are gone")
+    if problems:
+        raise ValueError("refusing the games file: " + "; ".join(problems))
     return g
 
 
@@ -414,8 +425,14 @@ def _main(argv):
     for season in seasons:
         fetch(season)
     on_disk = sorted({int(f[4:8]) for f in os.listdir(DATA_DIR) if f.startswith("pbp_")} | set(seasons))
-    sched = fetch_schedule(on_disk)
-    fetch_forecasts(sched)
+    try:
+        sched = fetch_schedule(on_disk)
+    except Exception as e:  # noqa: BLE001 - keep the saved schedule and still do the rest of the refresh
+        print(f"  schedule download refused or failed, keeping the saved one: {e}")
+        path = os.path.join(DATA_DIR, "schedule.csv")
+        sched = pd.read_csv(path) if os.path.exists(path) else pd.DataFrame()
+    if len(sched):
+        fetch_forecasts(sched)
     try:
         injury_weeks = fetch_injuries(on_disk)
     except Exception as e:  # noqa: BLE001 - keep the rest of the refresh even if injuries fail

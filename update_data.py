@@ -5,8 +5,9 @@ Usage:
     python update_data.py 2025 2026  # specific seasons
 
 It also saves the season schedule (data/schedule.csv), typical game-day weather for
-every stadium (data/stadium_climate.csv) and kickoff forecasts for the next week of
-games (data/forecast.json).
+every stadium (data/stadium_climate.csv), kickoff forecasts for the next week of
+games (data/forecast.json), closing betting lines for every game since 1999
+(data/lines_history.csv.gz) and the official weekly injury reports (data/injuries.csv.gz).
 
 The app only reads the small files in data/, so run this wherever you have
 internet access (your own computer, or PythonAnywhere) and upload the resulting files.
@@ -26,7 +27,20 @@ URL = "https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_p
 SCHEDULE_URL = "https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv"
 SCHEDULE_KEEP = ["game_id", "season", "game_type", "week", "gameday", "weekday", "gametime", "away_team",
                  "home_team", "away_score", "home_score", "location", "roof", "stadium", "stadium_id",
-                 "spread_line", "total_line", "div_game"]
+                 "spread_line", "total_line", "div_game",
+                 # Closing betting lines (one consensus line per game). spread_line is the home team's
+                 # expected margin: positive means the home team is favored. Odds are American style.
+                 "away_moneyline", "home_moneyline", "away_spread_odds", "home_spread_odds",
+                 "over_odds", "under_odds", "away_rest", "home_rest", "away_qb_name", "home_qb_name"]
+LINES_KEEP = ["game_id", "season", "game_type", "week", "gameday", "away_team", "home_team", "away_score",
+              "home_score", "result", "total", "overtime", "location", "roof", "surface", "temp", "wind",
+              "div_game", "away_rest", "home_rest", "spread_line", "away_spread_odds", "home_spread_odds",
+              "total_line", "over_odds", "under_odds", "away_moneyline", "home_moneyline",
+              "away_qb_name", "home_qb_name"]
+INJURY_URL = "https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_{season}.csv"
+INJURY_KEEP = ["season", "game_type", "team", "week", "gsis_id", "position", "full_name",
+               "report_primary_injury", "report_status", "practice_primary_injury", "practice_status",
+               "date_modified"]
 USER_AGENT = "nfl-team-analytics (personal project)"
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
@@ -78,7 +92,36 @@ def fetch_schedule(seasons):
     climate = past.groupby(["stadium_id", "month"]).agg(
         temp=("temp", "median"), wind=("wind", "median"), games=("game_id", "size")).reset_index()
     climate.to_csv(os.path.join(DATA_DIR, "stadium_climate.csv"), index=False)
+
+    # Every game since 1999 with its closing line, for model building and back-testing.
+    lines = g[g["game_type"].isin(["REG", "WC", "DIV", "CON", "SB"])][[c for c in LINES_KEEP if c in g.columns]]
+    lines.to_csv(os.path.join(DATA_DIR, "lines_history.csv.gz"), index=False, compression="gzip")
+    print(f"  saved closing lines for {lines['spread_line'].notna().sum():,} games since {lines['season'].min()}")
     return sched
+
+
+def fetch_injuries(seasons):
+    """Official weekly NFL injury reports (game status + practice participation), via nflverse.
+
+    A season with no reports yet (404) is skipped. Returns the latest report week per season.
+    """
+    print("Downloading injury reports...")
+    frames, weeks = [], {}
+    for season in seasons:
+        resp = requests.get(INJURY_URL.format(season=season), timeout=120)
+        if resp.status_code == 404:
+            print(f"  no injury reports for {season} yet")
+            continue
+        resp.raise_for_status()
+        d = pd.read_csv(io.BytesIO(resp.content))
+        d = d[[c for c in INJURY_KEEP if c in d.columns]]
+        frames.append(d)
+        weeks[str(season)] = int(d["week"].max())
+    if frames:
+        inj = pd.concat(frames, ignore_index=True)
+        inj.to_csv(os.path.join(DATA_DIR, "injuries.csv.gz"), index=False, compression="gzip")
+        print(f"  saved {len(inj):,} injury report rows, latest weeks {weeks}")
+    return weeks
 
 
 def kickoff_utc(row):
@@ -174,10 +217,15 @@ def main(argv):
     on_disk = sorted({int(f[4:8]) for f in os.listdir(DATA_DIR) if f.startswith("pbp_")} | set(seasons))
     sched = fetch_schedule(on_disk)
     fetch_forecasts(sched)
-    write_status(on_disk)
+    try:
+        injury_weeks = fetch_injuries(on_disk)
+    except Exception as e:  # noqa: BLE001 - keep the rest of the refresh even if injuries fail
+        print(f"  injury download failed: {e}")
+        injury_weeks = None
+    write_status(on_disk, injury_weeks)
 
 
-def write_status(seasons):
+def write_status(seasons, injury_weeks=None):
     """Record when the data was last refreshed and how far each season goes, for the site footer."""
     info = {}
     for season in seasons:
@@ -190,6 +238,13 @@ def write_status(seasons):
                                  last_game=str(d["game_date"].max()), plays=int(len(d)))
     status = dict(updated_utc=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                   seasons=info)
+    if injury_weeks is not None:
+        status["injury_report_week"] = injury_weeks
+    elif os.path.exists(os.path.join(DATA_DIR, "status.json")):
+        with open(os.path.join(DATA_DIR, "status.json")) as f:  # keep the last good value
+            old = json.load(f).get("injury_report_week")
+        if old:
+            status["injury_report_week"] = old
     with open(os.path.join(DATA_DIR, "status.json"), "w") as f:
         json.dump(status, f, indent=1)
     print(f"  status: {status}")

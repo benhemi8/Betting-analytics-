@@ -82,6 +82,22 @@ def game_state(row, now=None):
     return "in_progress" if now < ko + GAME_LENGTH else "score_pending"
 
 
+BEFORE_KICKOFF = datetime.timedelta(minutes=30)
+AFTER_KICKOFF = datetime.timedelta(hours=5)  # a game plus the time nflverse takes to post the final score
+
+
+def in_game_window(games, now=None):
+    """True from 30 minutes before any of these games' kickoffs until 5 hours after it (scores may change)."""
+    import pandas as pd
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    rows = games.to_dict("records") if isinstance(games, pd.DataFrame) else list(games)
+    for r in rows:
+        ko = kickoff_time(r)
+        if ko is not None and ko - BEFORE_KICKOFF <= now <= ko + AFTER_KICKOFF:
+            return True
+    return False
+
+
 STATE_LABELS = {"final": "Final", "in_progress": "In progress", "score_pending": "Final, score pending"}
 
 

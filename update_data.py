@@ -96,28 +96,102 @@ def fetch(season):
     print(f"  saved {len(df):,} plays through week {int(df['week'].max())} -> {out}")
 
 
+SCHEDULE_TYPES = ["REG", "WC", "DIV", "CON", "SB"]  # regular season plus playoff games once they're set
+SCHEDULE_MIN_ROWS = 5000  # the real games file has every game since 1999 (7,500+ rows)
+
+
+MAX_LOST_GAMES = 5  # nflverse sometimes moves (new id) or drops a game; a cut-off file loses hundreds
+
+
+def _looks_cut_off(text):
+    """True if the file doesn't end with a complete row (a transfer cut in the middle of a line)."""
+    if not text.endswith("\n"):
+        return True
+    import csv
+    lines = text.rstrip("\r\n").splitlines()
+    if len(lines) < 2:
+        return True
+    head, last = next(csv.reader([lines[0]])), next(csv.reader([lines[-1]]))
+    return len(last) != len(head)
+
+
+def download_games():
+    """The nflverse games file (scores, kickoff times, betting lines) as a DataFrame.
+
+    Raises if the download fails or the file looks wrong, so a caller never writes a bad file.
+    A few games may move (new id) or disappear between downloads; more than MAX_LOST_GAMES means a bad file.
+    """
+    resp = requests.get(SCHEDULE_URL, timeout=120)
+    resp.raise_for_status()
+    text = resp.content.decode("utf-8", errors="replace")
+    if _looks_cut_off(text):
+        raise ValueError("games file ends in the middle of a row; refusing a cut-off download")
+    g = pd.read_csv(io.StringIO(text))
+    missing = {"game_id", "season", "game_type", "home_score", "spread_line"} - set(g.columns)
+    if missing or len(g) < SCHEDULE_MIN_ROWS or g["game_id"].duplicated().any():
+        raise ValueError(f"games file looks wrong: {len(g)} rows, missing {sorted(missing)}")
+    problems = []
+    path = os.path.join(DATA_DIR, "lines_history.csv.gz")
+    if os.path.exists(path):
+        try:
+            known = set(pd.read_csv(path, usecols=["game_id"])["game_id"])
+        except Exception:  # noqa: BLE001 - an unreadable saved file can't be compared
+            known = set()
+        lost = known - set(g["game_id"])
+        if len(lost) > MAX_LOST_GAMES:
+            problems.append(f"{len(lost)} games we already have are missing (e.g. {sorted(lost)[-1]})")
+    sched_path = os.path.join(DATA_DIR, "schedule.csv")
+    if os.path.exists(sched_path):
+        try:
+            saved = pd.read_csv(sched_path, usecols=["game_id", "season", "game_type", "home_score"])
+        except Exception:  # noqa: BLE001 - unreadable: nothing to compare with
+            saved = pd.DataFrame(columns=["game_id", "season", "game_type", "home_score"])
+        have = saved[saved["game_type"].isin(SCHEDULE_TYPES)].groupby("season").size()
+        new = g[g["game_type"].isin(SCHEDULE_TYPES)].groupby("season").size()
+        short = {int(k): (int(new.get(k, 0)), int(v)) for k, v in have.items() if v - new.get(k, 0) > MAX_LOST_GAMES}
+        if short:
+            problems.append(f"seasons with far fewer games than saved (new, saved): {short}")
+        unscored = set(saved.dropna(subset=["home_score"])["game_id"]) - set(g.loc[g["home_score"].notna(), "game_id"])
+        if len(unscored) > MAX_LOST_GAMES:
+            problems.append(f"{len(unscored)} saved final scores are gone")
+    if problems:
+        raise ValueError("refusing the games file: " + "; ".join(problems))
+    return g
+
+
+def _write_atomic(df, name, **kw):
+    """Write data/<name> in one step (temp file, then rename), so a reader never sees half a file."""
+    path = os.path.join(DATA_DIR, name)
+    tmp = path + ".tmp"
+    df.to_csv(tmp, index=False, **kw)
+    os.replace(tmp, path)
+
+
+def write_schedule_files(g, seasons):
+    """Save schedule.csv and lines_history.csv.gz from a downloaded games file. Known lines are kept.
+
+    Returns the schedule rows written.
+    """
+    g = keep_known_lines(g)
+    sched = g[g["season"].isin(seasons) & g["game_type"].isin(SCHEDULE_TYPES)][SCHEDULE_KEEP + LINE_SEEN]
+    lines = g[g["game_type"].isin(SCHEDULE_TYPES)][[c for c in LINES_KEEP + LINE_SEEN if c in g.columns]]
+    _write_atomic(sched, "schedule.csv")
+    _write_atomic(lines, "lines_history.csv.gz", compression="gzip")
+    print(f"  saved {len(sched)} games; closing lines for {lines['spread_line'].notna().sum():,} games "
+          f"since {lines['season'].min()}")
+    return sched
+
+
 def fetch_schedule(seasons):
     """Season schedule plus typical weather per stadium and month (from every past game's game-day reading)."""
     print("Downloading schedule...")
-    resp = requests.get(SCHEDULE_URL, timeout=120)
-    resp.raise_for_status()
-    g = keep_known_lines(pd.read_csv(io.BytesIO(resp.content)))
-    # Regular season plus playoff games (Wild Card, Divisional, Conference, Super Bowl) once they're set.
-    sched = g[g["season"].isin(seasons) & g["game_type"].isin(["REG", "WC", "DIV", "CON", "SB"])][SCHEDULE_KEEP + LINE_SEEN]
-    sched.to_csv(os.path.join(DATA_DIR, "schedule.csv"), index=False)
-    print(f"  saved {len(sched)} games")
-
+    g = download_games()
+    sched = write_schedule_files(g, seasons)
     past = g.dropna(subset=["temp"]).copy()
     past["month"] = pd.to_datetime(past["gameday"]).dt.month
     climate = past.groupby(["stadium_id", "month"]).agg(
         temp=("temp", "median"), wind=("wind", "median"), games=("game_id", "size")).reset_index()
-    climate.to_csv(os.path.join(DATA_DIR, "stadium_climate.csv"), index=False)
-
-    # Every game since 1999 with its closing line, for model building and back-testing.
-    lines = g[g["game_type"].isin(["REG", "WC", "DIV", "CON", "SB"])][[c for c in LINES_KEEP + LINE_SEEN
-                                                                         if c in g.columns]]
-    lines.to_csv(os.path.join(DATA_DIR, "lines_history.csv.gz"), index=False, compression="gzip")
-    print(f"  saved closing lines for {lines['spread_line'].notna().sum():,} games since {lines['season'].min()}")
+    _write_atomic(climate, "stadium_climate.csv")
     return sched
 
 
@@ -334,6 +408,13 @@ def _has_all_columns(path):
 
 def main(argv):
     os.makedirs(DATA_DIR, exist_ok=True)
+    import fcntl
+    with open(os.path.join(DATA_DIR, ".refresh.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # quick_refresh.py waits while this runs, and the other way round
+        _main(argv)
+
+
+def _main(argv):
     if argv:
         seasons = [int(s) for s in argv]
     else:
@@ -344,8 +425,14 @@ def main(argv):
     for season in seasons:
         fetch(season)
     on_disk = sorted({int(f[4:8]) for f in os.listdir(DATA_DIR) if f.startswith("pbp_")} | set(seasons))
-    sched = fetch_schedule(on_disk)
-    fetch_forecasts(sched)
+    try:
+        sched = fetch_schedule(on_disk)
+    except Exception as e:  # noqa: BLE001 - keep the saved schedule and still do the rest of the refresh
+        print(f"  schedule download refused or failed, keeping the saved one: {e}")
+        path = os.path.join(DATA_DIR, "schedule.csv")
+        sched = pd.read_csv(path) if os.path.exists(path) else pd.DataFrame()
+    if len(sched):
+        fetch_forecasts(sched)
     try:
         injury_weeks = fetch_injuries(on_disk)
     except Exception as e:  # noqa: BLE001 - keep the rest of the refresh even if injuries fail

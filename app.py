@@ -453,9 +453,11 @@ def games():
     days = {}
     for c in left:
         days.setdefault(c["g"]["gameday"], []).append(c)
+    live = sc.in_game_window([c["g"] for c in cards])  # pages reload every 5 minutes while games are on
     fav = favorite_team()
     fav_card = next((c for c in cards if fav in (c["g"]["home_team"], c["g"]["away_team"])), None) if fav else None
-    return render_template("games.html", weeks=weeks[:6], week=week, cards=cards, days=days, left=left, fav_card=fav_card,
+    return render_template("games.html", weeks=weeks[:6], week=week, cards=cards, days=days, left=left, live=live,
+                           fav_card=fav_card,
                            done=[c for c in cards if c["done"]], flagged=[c for c in left if c["key_out"]],
                            reports_out=any(r is not None for r in reports.values()),
                            missing=_missing_files(), test=settings.MODEL_TEST, **common)

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block head_extra %}{% if live %}<meta http-equiv="refresh" content="300">{% endif %}{% endblock %}
 {% block title %}{{ week_label(week) if week else 'This week' }} · {{ BRAND }}{% endblock %}
 {% macro thead() %}
   <thead>

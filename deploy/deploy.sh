@@ -117,14 +117,34 @@ run_on_pythonanywhere() {
   return 1
 }
 
+# Reload through the API as well: unlike touching the WSGI file, this call returns only once the
+# web app has restarted, so no worker is left running the old code against the new templates.
+reload_site() {
+  if api POST "webapps/$DOMAIN/reload/" >/dev/null; then
+    echo "Reloaded the web app through the API."
+  else
+    echo "::warning::The API reload failed; the reload done on PythonAnywhere still applies."
+  fi
+}
+
+# Every page must answer 200. Pages that don't are tried again a few times, because the site can
+# answer 500 for a short while as it restarts.
 check_pages() {
-  local bad=0 u code
-  for u in / /games /matchup /team/KC "/team/KC?season=2025" /players /trends /defense /weather /static/style.css; do
-    code=$(curl -s -o /dev/null -m 120 -w '%{http_code} %{time_total}s' "$SITE$u") || code="000"
-    echo "$SITE$u -> $code"
-    [[ $code == 200* ]] || bad=1
+  local u code round failed
+  local pending=(/ /games /matchup /team/KC "/team/KC?season=2025" /players /trends /defense /weather /static/style.css)
+  for round in 1 2 3 4; do
+    failed=()
+    for u in "${pending[@]}"; do
+      code=$(curl -s -o /dev/null -m 120 -w '%{http_code} %{time_total}s' "$SITE$u") || code="000"
+      echo "$SITE$u -> $code"
+      [[ $code == 200* ]] || failed+=("$u")
+    done
+    [ ${#failed[@]} -eq 0 ] && { echo "All pages answer 200."; return 0; }
+    pending=("${failed[@]}")
+    if [ "$round" -lt 4 ]; then echo "${#failed[@]} page(s) not ready yet; checking them again in ${POLL}s."; sleep "$POLL"; fi
   done
-  return $bad
+  echo "::error::These pages still fail: ${pending[*]}"
+  return 1
 }
 
 case "$ACTION" in
@@ -140,6 +160,7 @@ case "$ACTION" in
     backup_live_code
     upload_code
     run_on_pythonanywhere "$NEXT/deploy/release.sh" "RELEASE OK" "RELEASE FAILED"
+    reload_site
     check_pages
     echo "Released $(git rev-parse --short HEAD). To undo, run this workflow with action rollback."
     ;;
@@ -147,6 +168,7 @@ case "$ACTION" in
     check_access
     exists "$H/nfl-app-backups/rollback.sh" || { echo "::error::No rollback script on PythonAnywhere yet"; exit 1; }
     run_on_pythonanywhere "$H/nfl-app-backups/rollback.sh" "ROLLBACK OK" "ROLLBACK FAILED"
+    reload_site
     check_pages
     ;;
   *)

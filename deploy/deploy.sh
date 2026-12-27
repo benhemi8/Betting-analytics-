@@ -5,6 +5,8 @@
 #   deploy.sh rollback  run deploy/rollback.sh there, check pages
 #   deploy.sh status    read-only: run deploy/status.sh there (state files, track record, visit totals)
 #   deploy.sh domain-status  read-only: web apps on the account, DNS and HTTPS for the custom domain
+#   deploy.sh domain-setup   add NEW_DOMAIN as a second web app serving the same code; never changes
+#                            or deletes an existing web app
 # With SEED_B64 and SEED_SHA256 set, deploy first puts that file at ~/nfl-app-state/track_record.csv,
 # but only if no file is there yet; an existing file with other contents stops the deploy.
 # Needs PA_TOKEN in the environment. It is only ever sent in a request header, never printed.
@@ -157,6 +159,56 @@ PY
   done
 }
 
+domain_setup() {
+  # Additive only: creates the NEW_DOMAIN web app if it doesn't exist, points it at the live code, and
+  # leaves every existing web app (including nflapp-benjimeier) exactly as it is.
+  local new_wsgi=/var/www/${NEW_DOMAIN//./_}_wsgi.py old_wsgi=/var/www/${DOMAIN//./_}_wsgi.py code id ip
+  api GET webapps/ > "$TMP/webapps.json"
+  if python3 -c 'import json,sys; sys.exit(0 if any(w["domain_name"] == sys.argv[2] for w in json.load(open(sys.argv[1]))) else 1)' "$TMP/webapps.json" "$NEW_DOMAIN"; then
+    echo "Web app $NEW_DOMAIN already exists; checking its settings."
+  else
+    code=$(curl -sS -o "$TMP/create.json" -w '%{http_code}' -X POST -H "$AUTH" \
+      -d "domain_name=$NEW_DOMAIN" -d "python_version=python313" "$API/webapps/") || code=000
+    if [[ ! $code =~ ^2 ]]; then
+      echo "::error::PythonAnywhere would not create $NEW_DOMAIN (HTTP $code): $(head -c 400 "$TMP/create.json")"
+      echo "Nothing was changed on the account."
+      exit 1
+    fi
+    echo "Created web app $NEW_DOMAIN."
+  fi
+  # Same code, Python and folders as the live web app.
+  api PATCH "webapps/$NEW_DOMAIN/" -d "source_directory=$LIVE" -d "working_directory=$H/" >/dev/null
+  api GET "files/path$old_wsgi" > "$TMP/old_wsgi.py"
+  grep -q "$LIVE" "$TMP/old_wsgi.py" || { echo "::error::$old_wsgi doesn't load $LIVE; stopping"; exit 1; }
+  if api GET "files/path$new_wsgi" > "$TMP/new_wsgi.py" 2>/dev/null && cmp -s "$TMP/old_wsgi.py" "$TMP/new_wsgi.py"; then
+    echo "$new_wsgi already matches the live app's WSGI file."
+  else
+    api POST "files/path$new_wsgi" -F "content=@$TMP/old_wsgi.py" >/dev/null
+    echo "Wrote $new_wsgi as a copy of $old_wsgi."
+  fi
+  api GET "webapps/$NEW_DOMAIN/static_files/" > "$TMP/static.json"
+  if python3 -c 'import json,sys; sys.exit(0 if any(m["url"] == "/static/" for m in json.load(open(sys.argv[1]))) else 1)' "$TMP/static.json"; then
+    echo "Static files mapping /static/ already set."
+  else
+    api POST "webapps/$NEW_DOMAIN/static_files/" -d "url=/static/" -d "path=$LIVE/static" >/dev/null
+    echo "Mapped /static/ to $LIVE/static."
+  fi
+  api POST "webapps/$NEW_DOMAIN/reload/" >/dev/null && echo "Reloaded $NEW_DOMAIN."
+  api GET "webapps/$NEW_DOMAIN/" > "$TMP/new.json"
+  id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$TMP/new.json")
+  echo "Settings: $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print({k: d.get(k) for k in ("id", "domain_name", "python_version", "source_directory", "working_directory", "force_https")})' "$TMP/new.json")"
+  echo "CNAME target for $NEW_DOMAIN: webapp-$id.pythonanywhere.com"
+  # Prove it serves the app before any DNS exists, by sending the new host name straight to PythonAnywhere.
+  ip=$(dig +short A "webapp-$id.pythonanywhere.com" 2>/dev/null | head -1) || ip=""
+  [ -n "$ip" ] || { echo "::warning::webapp-$id.pythonanywhere.com doesn't resolve yet; skipped the direct check"; return 0; }
+  sleep 15
+  local u
+  for u in / /record /static/style.css; do
+    echo "http://$NEW_DOMAIN$u via $ip -> $(curl -s -o /dev/null -m 120 --resolve "$NEW_DOMAIN:80:$ip" -w '%{http_code}' "http://$NEW_DOMAIN$u")"
+  done
+  curl -s -m 120 --resolve "$NEW_DOMAIN:80:$ip" "http://$NEW_DOMAIN/" | grep -o '<title>[^<]*' | head -1
+}
+
 upload_code() {
   # Everything tracked in git except data and dev-only folders.
   local n=0 f
@@ -197,6 +249,11 @@ reload_site() {
     echo "Reloaded the web app through the API."
   else
     echo "::warning::The API reload failed; the reload done on PythonAnywhere still applies."
+  fi
+  # The custom domain's web app serves the same code, so it reloads too (when it exists).
+  if api GET webapps/ > "$TMP/apps_now.json" 2>/dev/null && grep -q "\"$NEW_DOMAIN\"" "$TMP/apps_now.json"; then
+    api POST "webapps/$NEW_DOMAIN/reload/" >/dev/null && echo "Reloaded $NEW_DOMAIN through the API." \
+      || echo "::warning::The API reload of $NEW_DOMAIN failed; the WSGI touch on PythonAnywhere still applies."
   fi
 }
 
@@ -248,6 +305,10 @@ case "$ACTION" in
   domain-status)
     check_access
     domain_status
+    ;;
+  domain-setup)
+    check_access
+    domain_setup
     ;;
   status)
     check_access

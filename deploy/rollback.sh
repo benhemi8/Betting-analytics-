@@ -14,5 +14,9 @@ mv "$H/nfl-app" "$KEEP"
 mv "$PREV" "$H/nfl-app"
 rm "$BK/LATEST"
 touch /var/www/nflapp-benjimeier_pythonanywhere_com_wsgi.py
+# Any other web app serving this code (the custom domain) reloads too.
+for f in /var/www/*_wsgi.py; do
+  if [ "$f" != "/var/www/nflapp-benjimeier_pythonanywhere_com_wsgi.py" ] && grep -q "/home/benjimeier/nfl-app" "$f" 2>/dev/null; then touch "$f"; echo "Also reloaded $(basename "$f")"; fi
+done
 echo "Restored $PREV. The release that was live is kept in $KEEP"
 echo "ROLLBACK OK $RID $(date -u)"

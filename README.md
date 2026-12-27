@@ -1,0 +1,90 @@
+# NFL Team Analytics
+
+A Flask web app that shows, for every NFL team: weaknesses and strengths (league ranks),
+top performers, offensive stats, touchdowns this season, and performance by weather.
+
+Data comes from nflverse play-by-play (free, updated during the season). The app reads the
+small files in `data/`, so it never needs internet access while running.
+
+## Pages
+The menu has four parts: **Teams**, **Games**, **Players** and **Insights**. Every page footer shows how far the data
+goes and when it last refreshed (a yellow banner appears if it hasn't refreshed for more than 3 days in season).
+
+- **Teams** `/` standings by division (or every stat in one sortable table) and league leaders.
+  `/team/KC` has tabs: Overview (next game, key numbers, strengths and weaknesses), Players, Form (last 3 games vs
+  season, opponent-adjusted), Defense (every defensive stat with ranks, where it gets beaten by pass depth and side
+  and by run gap, how opponents' drives end), Weather and Games (game log). Links can open a tab, e.g. `/team/KC#defense`.
+- **Games** `/games` this week's games (and the playoffs once they're set) with predicted score, win chance, kickoff
+  weather and betting line, plus a picker for any two teams.
+  `/matchup?away=KC&home=BUF` one matchup: prediction, then tabs for key matchups, stat by stat, players, weather and
+  how the prediction is built. Add `cond=Snow` to try other weather or `neutral=1` for a neutral site.
+- **Players** `/players` leaders and every passer, runner and receiver; `/player/<id>` season stats, game-by-game
+  chart, weather splits.
+- **Insights** `/trends` who's heating up or cooling off and rank over time for any stat; `/defense` every defense
+  compared (run vs pass chart, easiest to attack, most exploitable spots, full table); `/weather` league and team
+  results by condition.
+
+Old links still work: `/upcoming`, `/predict` and `/compare` forward to Games and Matchup, and `/defense?team=KC`
+opens that team's Defense tab.
+
+Add `?season=2025` to any page to see last season.
+
+## Run it on your computer
+```
+pip install -r requirements.txt
+python app.py
+```
+Then open http://127.0.0.1:5000
+
+## Update the data (weekly during the season)
+```
+python update_data.py
+```
+This downloads the current season and rewrites `data/pbp_<season>.csv.gz`. It also saves the schedule
+(`data/schedule.csv`), typical game-day weather per stadium (`data/stadium_climate.csv`) and kickoff forecasts for
+the next 8 days (`data/forecast.json`, from the US National Weather Service, or Open-Meteo for games abroad).
+The schedule includes playoff games once the NFL sets them. Last, it writes `data/status.json` with the refresh time
+and the latest week, which the site footer shows.
+
+## Deploy to PythonAnywhere
+1. Upload `nfl-app.zip` on the **Files** tab, then in a **Bash console** run
+   `unzip nfl-app.zip -d ~/` so the code lives in `~/nfl-app`.
+2. In the same console: `pip3.10 install --user flask pandas requests pyarrow`
+   (match the Python version you pick in step 3; Flask and pandas are usually already installed).
+3. **Web** tab, **Add a new web app**, choose **Manual configuration** and the same Python version.
+4. Set **Source code** and **Working directory** to `/home/YOURUSERNAME/nfl-app`.
+5. Click the **WSGI configuration file** link and replace its contents with:
+   ```python
+   import sys
+   path = '/home/YOURUSERNAME/nfl-app'
+   if path not in sys.path:
+       sys.path.insert(0, path)
+   from app import app as application
+   ```
+6. In **Static files** add URL `/static/` with directory `/home/YOURUSERNAME/nfl-app/static`.
+7. Click **Reload**. Your site is at `https://YOURUSERNAME.pythonanywhere.com`.
+
+### Keeping data fresh on PythonAnywhere
+`refresh.sh` downloads the latest play-by-play (installing `pyarrow` if needed) and then touches the
+WSGI file, which makes PythonAnywhere reload the site. It runs as a daily task on the **Tasks** tab:
+`bash /home/benjimeier/nfl-app/refresh.sh`. Its output is in the task's log file on that tab.
+If you rename the web app, update the `WSGI=` line at the top of `refresh.sh`.
+
+## How the numbers work
+- **Weaknesses** are categories where the team ranks in the bottom third of the league
+  (always at least its 3 worst). **Strengths** are top-third categories.
+- **EPA** (expected points added) measures how much each play helped; above 0 is good for an offense.
+- **Weather** is the game-time reading from the official game book. Dome or closed-roof games count
+  as Indoors. Early in a season most games are warm, so the team page also shows last season
+  combined, for cold, wind and snow samples.
+- **Predictions** start from the league's average points per game, then add each team's scoring above or below
+  average, the opponent's points allowed above or below average, 1 point each way for home field, and a weather
+  adjustment. Early in a season the team numbers lean on half of last season's until a team has about 4 games.
+  Win chance assumes real results land within about 13.5 points of the prediction. It knows nothing about injuries.
+- **Game weather** uses the live forecast when the game is within 8 days, otherwise the stadium's typical
+  temperature and wind for that month from past games. Domes and retractable roofs count as Indoors.
+- **Opponent-adjusted** EPA takes out how good each opponent was on the other side of the ball, measured on that
+  opponent's other games and pulled toward average until it has a few games of data.
+- **Zones**: deep passes travel 15+ yards in the air; left and right are from the offense's view. Run gaps are
+  end (outside), tackle, guard and middle.
+- Stats are regular season only; the playoff schedule and predictions use regular-season numbers.

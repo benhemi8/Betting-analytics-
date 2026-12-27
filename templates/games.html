@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Games · Gridiron Analytics{% endblock %}
+{% block content %}
+<section class="hero slim">
+  <div>
+    <div class="eyebrow">{{ season }} season{% if week %} · {{ week_label(week) }}{% endif %}</div>
+    <h1>Games</h1>
+    <p class="sub">Predicted scores, win chances and kickoff weather for every game. Open one for the full matchup, or <a href="#pick">pick any two teams</a>.</p>
+  </div>
+  {% if weeks %}
+  <div class="tabs week-tabs">
+    {% for w in weeks %}<a class="{{ 'on' if w == week }}" href="{{ url_for('games', season=season, week=w) }}">{{ week_short(w) }}</a>{% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+{% if not cards %}
+<div class="card empty">{% if weeks %}Every game this week has been played.{% else %}The {{ season }} season is over, so there are no games left to predict. You can still pick any two teams below.{% endif %}</div>
+{% endif %}
+
+<div class="games-grid">
+{% for c in cards %}
+{% set g, p = c.g, c.pred %}
+<article class="card game-card" style="--ta: {{ team_color(g.away_team) }}; --tb: {{ team_color(g.home_team) }}">
+  <div class="game-meta">
+    <span>{{ kickoff(g) }}</span>
+    <span class="faint">{{ g.stadium }}{% if c.neutral %} · neutral site{% endif %}</span>
+  </div>
+  <div class="matchup">
+    {% for abbr, r, side in [(g.away_team, c.away, 'away'), (g.home_team, c.home, 'home')] %}
+    <a class="mu-team" href="{{ url_for('team', abbr=abbr, season=season) }}">
+      <span class="badge-team sm" style="--team: {{ team_color(abbr) }}">{{ abbr }}</span>
+      <span class="mu-name">{{ TEAMS[abbr][0] if abbr in TEAMS else abbr }}{% if side == 'home' and not c.neutral %} <span class="faint">(home)</span>{% endif %}</span>
+      {% if r %}<span class="mu-rec">{{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}</span>{% endif %}
+      {% if p %}<span class="mu-pts {{ 'win' if (side == 'home' and p.margin > 0) or (side == 'away' and p.margin < 0) }}">{{ p.home_pts if side == 'home' else p.away_pts }}</span>{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+  {% if p %}
+  {% set ph = (100 * p.p_home)|round|int %}
+  <div class="prob">
+    <div class="prob-bar"><span class="a" style="width: {{ 100 - ph }}%"></span><span class="b" style="width: {{ ph }}%"></span></div>
+    <div class="prob-lbl"><span>{{ 100 - ph }}%</span><span class="faint">win chance</span><span>{{ ph }}%</span></div>
+  </div>
+  {% endif %}
+  <div class="wx-line"><span class="cond">{{ COND_ICONS.get(c.wx.condition, '') }} {{ c.wx.condition }}</span>
+    <span class="faint">{{ c.wx.label }}</span></div>
+  {% if c.home and c.away %}
+  <table class="compact mini-stats"><tbody>
+    <tr><td class="num">{{ fmt(c.away.off_ppg) }}</td><td class="muted">Points / game</td><td class="num">{{ fmt(c.home.off_ppg) }}</td></tr>
+    <tr><td class="num">{{ fmt(c.away.def_ppg) }}</td><td class="muted">Allowed / game</td><td class="num">{{ fmt(c.home.def_ppg) }}</td></tr>
+    <tr><td class="num"><span class="rank {{ rank_cls(c.away.off_pass_epa_rank) }}">#{{ c.away.off_pass_epa_rank }}</span></td><td class="muted">Passing offense</td><td class="num"><span class="rank {{ rank_cls(c.home.off_pass_epa_rank) }}">#{{ c.home.off_pass_epa_rank }}</span></td></tr>
+    <tr><td class="num"><span class="rank {{ rank_cls(c.away.def_pass_epa_rank) }}">#{{ c.away.def_pass_epa_rank }}</span></td><td class="muted">Pass defense</td><td class="num"><span class="rank {{ rank_cls(c.home.def_pass_epa_rank) }}">#{{ c.home.def_pass_epa_rank }}</span></td></tr>
+  </tbody></table>
+  {% endif %}
+  <div class="game-foot">
+    {% if g.spread_line == g.spread_line and g.spread_line is not none %}
+    <span class="faint">Betting line: {% if g.spread_line > 0 %}{{ g.home_team }} -{{ g.spread_line }}{% elif g.spread_line < 0 %}{{ g.away_team }} -{{ -g.spread_line }}{% else %}even{% endif %}</span>
+    {% endif %}
+    <a class="links" href="{{ url_for('matchup', home=g.home_team, away=g.away_team, season=season) }}">Full matchup →</a>
+  </div>
+</article>
+{% endfor %}
+</div>
+{% if cards %}<p class="hint" style="margin-top:16px">Predictions use games through week {{ data_week }}. Forecasts update every morning; games more than a week out use the stadium's typical weather for that month.</p>{% endif %}
+
+<section class="section">
+  <div class="card pick-card" id="pick">
+    <div><h2>Any two teams</h2><p class="small muted" style="margin:4px 0 0">Predict a matchup that isn't on the schedule and compare the teams stat by stat.</p></div>
+    <form class="cmp-pick" method="get" action="{{ url_for('matchup') }}">
+      <input type="hidden" name="season" value="{{ season }}">
+      <input type="hidden" name="swap" value="1">
+      <select class="select" name="away" aria-label="Away team">{% for x, info in TEAMS|dictsort(by='value') %}<option value="{{ x }}">{{ info[0] }}</option>{% endfor %}</select>
+      <span class="at">at</span>
+      <select class="select" name="home" aria-label="Home team">{% for x, info in TEAMS|dictsort(by='value') %}<option value="{{ x }}" {{ 'selected' if loop.index == 2 }}>{{ info[0] }}</option>{% endfor %}</select>
+      <button class="btn" type="submit">Go</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

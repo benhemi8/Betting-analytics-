@@ -1,0 +1,315 @@
+{% extends "base.html" %}
+{% block title %}{{ row.name }} · Gridiron Analytics{% endblock %}
+{% macro rank(r) %}<span class="rank {{ rank_cls(r, n_teams) }}">#{{ r }} of {{ n_teams }}</span>{% endmacro %}
+{% block content %}
+<div style="--team: {{ row.color }}">
+
+<section class="team-hero" data-abbr="{{ abbr }}">
+  <div class="left">
+    <span class="badge-team">{{ abbr }}</span>
+    <div>
+      <div class="eyebrow">{{ season }} season · through week {{ week }}</div>
+      <h1>{{ row.name }}</h1>
+      <div class="record-row">
+        <span class="chip-glass">{{ row.wins }}-{{ row.losses }}{% if row.ties %}-{{ row.ties }}{% endif %}</span>
+        <span class="chip-glass">{{ row.pf|int }} pts for</span>
+        <span class="chip-glass">{{ row.pa|int }} pts against</span>
+      </div>
+    </div>
+  </div>
+  <div class="hero-actions">
+  <select class="select" aria-label="Switch team" onchange="location='/team/'+this.value+'?season={{ season }}'">
+    {% for a, info in TEAMS|dictsort(by='value') %}<option value="{{ a }}" {% if a == abbr %}selected{% endif %}>{{ info[0] }}</option>{% endfor %}
+  </select>
+  <a class="chip-glass btn-link" href="{{ url_for('matchup', away=abbr, season=season) }}">⇄ Matchup</a>
+  </div>
+</section>
+
+<nav class="ptabs" data-tabs data-alias='{"trend": "form"}' aria-label="Team sections">
+  <a href="#overview" data-tab="overview">Overview</a>
+  <a href="#players" data-tab="players">Players</a>
+  <a href="#form" data-tab="form">Form</a>
+  <a href="#defense" data-tab="defense">Defense</a>
+  <a href="#weather" data-tab="weather">Weather</a>
+  <a href="#games" data-tab="games">Games</a>
+</nav>
+
+<div class="tab-panel" id="tab-overview">
+{% if next_game %}
+{% set opp = next_game.away_team if next_game.home_team == abbr else next_game.home_team %}
+<section class="section">
+  <a class="card next-game" href="{{ url_for('matchup', home=next_game.home_team, away=next_game.away_team, season=season) }}">
+    <span class="eyebrow">Next game · {{ week_label(next_game.week) }}</span>
+    <span class="ng-main"><b>{{ 'vs' if next_game.home_team == abbr else 'at' }} {{ TEAMS[opp][0] if opp in TEAMS else opp }}</b>
+      <span class="faint">{{ kickoff(next_game) }} · {{ next_game.stadium }}</span></span>
+    <span class="ng-cta">See the matchup →</span>
+  </a>
+</section>
+{% endif %}
+{% set tot = row.total_td|int %}
+<div class="kpis">
+  <div class="kpi feature">
+    <div class="label">Touchdowns this season</div>
+    <div class="value">{{ tot }}</div>
+    <div class="split-bar">
+      {% if tot %}
+      <span style="width:{{ 100 * row.pass_td / tot }}%;background:#5b8cff"></span>
+      <span style="width:{{ 100 * row.rush_td / tot }}%;background:#34d399"></span>
+      <span style="width:{{ 100 * row.other_td / tot }}%;background:#fbbf24"></span>
+      {% endif %}
+    </div>
+    <div class="foot" style="margin-top:8px">{{ row.pass_td|int }} pass · {{ row.rush_td|int }} rush · {{ row.other_td|int }} other</div>
+  </div>
+  <div class="kpi"><div class="label">Points per game</div><div class="value">{{ fmt(row.off_ppg) }}</div><div class="foot">{{ rank(row.off_ppg_rank) }}</div></div>
+  <div class="kpi"><div class="label">Yards per game</div><div class="value">{{ fmt(row.off_ypg) }}</div><div class="foot">{{ rank(row.off_ypg_rank) }}</div></div>
+  <div class="kpi"><div class="label">Passing yds / game</div><div class="value">{{ fmt(row.off_pass_ypg) }}</div><div class="foot">{{ rank(row.off_pass_epa_rank) }} efficiency</div></div>
+  <div class="kpi"><div class="label">Rushing yds / game</div><div class="value">{{ fmt(row.off_rush_ypg) }}</div><div class="foot">{{ rank(row.off_rush_epa_rank) }} efficiency</div></div>
+  <div class="kpi"><div class="label">3rd down rate</div><div class="value">{{ fmt(row.off_third, '{:.0%}') }}</div><div class="foot">{{ rank(row.off_third_rank) }}</div></div>
+  <div class="kpi"><div class="label">Red zone TD rate</div><div class="value">{{ fmt(row.off_rz, '{:.0%}') }}</div><div class="foot">{{ rank(row.off_rz_rank) }}</div></div>
+  <div class="kpi"><div class="label">Turnovers / takeaways</div><div class="value">{{ row.off_turnovers|int }}<span class="faint" style="font-size:1.1rem"> / {{ row.def_turnovers|int }}</span></div><div class="foot">{{ rank(row.off_to_pg_rank) }} ball security</div></div>
+</div>
+<section class="section grid grid-2">
+  <div class="card sw-card weak">
+    <div class="title"><span class="icon">↓</span><h2>Weaknesses</h2></div>
+    {% for i in sw.weak %}
+    <div class="sw-item">
+      <div class="sw-row"><span class="lbl">{{ i.label }}</span><span class="rank {{ rank_cls(i.rank, i.of) }}">#{{ i.rank }} of {{ i.of }}</span></div>
+      <div class="sw-detail">{{ i.side }} · {{ i.value }} vs league avg {{ i.league }}</div>
+      <div class="meter"><span style="width:{{ (100 * i.rank / i.of)|round }}%"></span></div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="card sw-card strong">
+    <div class="title"><span class="icon">↑</span><h2>Strengths</h2></div>
+    {% for i in sw.strong %}
+    <div class="sw-item">
+      <div class="sw-row"><span class="lbl">{{ i.label }}</span><span class="rank good">#{{ i.rank }} of {{ i.of }}</span></div>
+      <div class="sw-detail">{{ i.side }} · {{ i.value }} vs league avg {{ i.league }}</div>
+      <div class="meter"><span style="width:{{ (100 * (i.of - i.rank + 1) / i.of)|round }}%"></span></div>
+    </div>
+    {% else %}<p class="empty">No category ranks in the top third of the league yet.</p>{% endfor %}
+  </div>
+</section>
+</div>
+
+<div class="tab-panel" id="tab-players" hidden>
+<section class="tsec">
+  <div class="section-head"><h2>Top performers</h2></div>
+  <div class="grid grid-4">
+    {% macro lead_card(title, rows, name_key, stat_label, cols) %}
+    <div class="card">
+      <h3>{{ title }}</h3>
+      {% if rows %}
+      {% set p = rows[0] %}
+      <div class="player-top">
+        <span class="avatar">{{ initials(p[name_key]) }}</span>
+        <div><div class="nm">{{ p[name_key] }}</div><div class="ln">{{ caller(p) }}</div></div>
+        <div class="big"><b>{{ "{:,}".format(p.yards|int) }}</b><span>{{ stat_label }}</span></div>
+      </div>
+      {% if rows|length > 1 %}
+      <table class="compact"><tbody>
+        {% for r in rows[1:] %}<tr><td>{{ r[name_key] }}</td><td class="num muted">{{ r.td|int }} TD</td><td class="num"><b>{{ r.yards|int }}</b></td></tr>{% endfor %}
+      </tbody></table>
+      {% endif %}
+      {% else %}<p class="empty">No data yet.</p>{% endif %}
+    </div>
+    {% endmacro %}
+    {% call(p) lead_card('Passing', top.passers, 'passer_player_name', 'pass yds') %}{{ p.cmp|int }}/{{ p.att|int }} · {{ p.td|int }} TD · {{ p.ints|int }} INT{% endcall %}
+    {% call(p) lead_card('Rushing', top.rushers, 'rusher_player_name', 'rush yds') %}{{ p.car|int }} carries · {{ p.td|int }} TD{% endcall %}
+    {% call(p) lead_card('Receiving', top.receivers, 'receiver_player_name', 'rec yds') %}{{ p.rec|int }} rec · {{ p.td|int }} TD{% endcall %}
+    <div class="card">
+      <h3>Defense</h3>
+      {% if top.sacks %}
+      <div class="player-top">
+        <span class="avatar">{{ initials(top.sacks[0].player) }}</span>
+        <div><div class="nm">{{ top.sacks[0].player }}</div><div class="ln">Sack leader</div></div>
+        <div class="big"><b>{{ top.sacks[0].sacks }}</b><span>sacks</span></div>
+      </div>
+      {% endif %}
+      <table class="compact"><tbody>
+        {% for p in top.sacks[1:4] %}<tr><td>{{ p.player }}</td><td class="num"><b>{{ p.sacks }}</b> <span class="muted">sk</span></td></tr>{% endfor %}
+        {% for p in top.ints[:3] %}<tr><td>{{ p.player }}</td><td class="num"><b>{{ p.ints }}</b> <span class="muted">int</span></td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<section class="section grid grid-2">
+  <div class="card">
+    <h2>Touchdowns by week</h2>
+    <div class="chart-box"><canvas id="tdChart"></canvas></div>
+  </div>
+  <div class="card">
+    <h2>Who's scoring</h2>
+    <ol class="leader-list">{% for s in top.scorers %}<li><span class="who">{{ s.player }}</span><span class="val">{{ s.tds }} <span class="muted" style="font-weight:500">TD</span></span></li>{% else %}<li class="empty">No touchdowns yet.</li>{% endfor %}</ol>
+  </div>
+</section>
+</div>
+
+<div class="tab-panel" id="tab-form" hidden>
+<section class="tsec">
+  <div class="section-head"><h2>Recent form</h2><span class="hint">Last {{ trend.n }} games vs season average · <a href="{{ url_for('trends', season=season, team=abbr) }}#ranks">Rank over time vs other teams →</a></span></div>
+  <div class="grid grid-2">
+    <div class="card">
+      <table class="compact"><thead><tr><th></th><th class="num">Season</th><th class="num">Last {{ trend.n }}</th><th class="num">Change</th></tr></thead><tbody>
+      {% for r in trend.rows %}
+      <tr><td>{{ r.label }}</td><td class="num muted">{{ r.season }}</td><td class="num"><b>{{ r.recent }}</b></td>
+        <td class="num"><span class="delta {{ 'up' if r.better else 'down' if r.better is not none and not r.better else '' }}">{{ r.delta }}</span></td></tr>
+      {% endfor %}
+      </tbody></table>
+      {% if not trend.enough %}<p class="small faint" style="margin-top:8px">Only {{ trend.games|length }} games so far, so recent form is most of the season.</p>{% endif %}
+    </div>
+    <div class="card">
+      <h3>Efficiency by game</h3>
+      <div class="chart-box"><canvas id="trendChart"></canvas></div>
+    </div>
+  </div>
+</section>
+</div>
+
+<div class="tab-panel" id="tab-defense" hidden>
+{% if dfn %}
+<section class="tsec">
+  <div class="card">
+    <div class="section-head"><h2>Defense at a glance</h2><span class="hint"># is league rank, 1 = best defense · <a href="{{ url_for('defense', season=season) }}">All defenses →</a></span></div>
+    <div class="grid grid-3">
+      {% for group, items in def_groups.items() if group != 'Weak spots' %}
+      <div>
+        <h3>{{ group }}</h3>
+        {% for key, label, spec in items %}
+        <div class="sw-row" style="padding:6px 0"><span class="lbl small">{{ label }}<br><b>{{ fmt(dfn[key], spec) }}</b></span><span class="rank {{ rank_cls(dfn[key ~ '_rank'], n_def) }}">#{{ dfn[key ~ '_rank'] }}</span></div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="section-head"><h2>Where they get beaten</h2><span class="hint">EPA allowed per play by zone · # is league rank, 1 = best</span></div>
+  <div class="card zone-map">
+    {% macro cell(z, kind) %}
+    <div class="zcell {{ rank_cls(z.rank, zones.n_teams) if z.n else 'none' }}">
+      <div class="zn">{{ z.zone }}</div>
+      {% if z.n %}
+      <div class="zv">{{ fmt(z.epa, '{:+.2f}') }} <span class="rank {{ rank_cls(z.rank, zones.n_teams) }}">#{{ z.rank }}</span></div>
+      <div class="zs">{{ z.n }} {{ 'throws' if kind == 'pass' else 'runs' }} · {{ fmt(z.yds, '{:.1f}') }} yds{% if kind == 'pass' %} · {{ fmt(z.cmp, '{:.0%}') }} caught{% endif %}</div>
+      <div class="zs faint">League {{ fmt(z.league, '{:+.2f}') }}</div>
+      {% else %}<div class="zs faint">No plays yet</div>{% endif %}
+    </div>
+    {% endmacro %}
+    <div class="zm-label">Passes <span class="faint">(deep = 15+ yards in the air)</span></div>
+    <div class="zm-grid pass">{% for z in zones.passing %}{{ cell(z, 'pass') }}{% endfor %}</div>
+    <div class="los"><span>Line of scrimmage</span></div>
+    <div class="zm-label">Runs</div>
+    <div class="zm-grid run">{% for z in zones.running %}{{ cell(z, 'run') }}{% endfor %}</div>
+    <p class="hint" style="margin:12px 0 0">Left and right are from the offense's view. Green zones are top third in the league, red bottom third. Early in the season some zones have only a handful of plays.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>How opponents' drives end</h2><span class="hint">This defense vs the league average</span></div>
+  <div class="card">
+    {% for r in drive_mix %}
+    {% set better = (r.team > r.league) == r.stop %}
+    <div class="mix-row">
+      <span class="lbl">{{ r.result }}</span>
+      <div class="mix-bars">
+        <div class="mix-bar team {{ 'good' if better and (r.team - r.league)|abs >= 0.02 else 'bad' if not better and (r.team - r.league)|abs >= 0.02 else '' }}"><span style="width: {{ (100 * r.team)|round(1) }}%"></span></div>
+        <div class="mix-bar lg"><span style="width: {{ (100 * r.league)|round(1) }}%"></span></div>
+      </div>
+      <span class="val"><b>{{ fmt(r.team, '{:.0%}') }}</b> <span class="faint">vs {{ fmt(r.league, '{:.0%}') }}</span></span>
+    </div>
+    {% endfor %}
+    <p class="hint" style="margin:10px 0 0">Top bar is this defense, thin bar is the league. Green means better than average for a defense (more stops, fewer scores).</p>
+  </div>
+</section>
+</div>
+
+<div class="tab-panel" id="tab-weather" hidden>
+<section class="tsec">
+  <div class="section-head">
+    <h2>Performance by weather</h2>
+    {% if weather_multi %}
+    <div class="tabs" id="wTabs" role="tablist">
+      <button class="on" data-tab="w-now">{{ season }}</button>
+      <button data-tab="w-multi">{{ multi_label }}</button>
+    </div>
+    {% endif %}
+  </div>
+  {% macro wpanel(id, rows, bw, hidden) %}
+  <div id="{{ id }}" {% if hidden %}hidden{% endif %}>
+    <div class="cond-grid">
+      {% for r in rows %}
+      <div class="cond-card {{ 'best' if r.condition == bw[0] else 'worst' if r.condition == bw[1] }}">
+        <div class="top"><span class="ico">{{ COND_ICONS.get(r.condition, '🏈') }}</span>
+          {% if r.condition == bw[0] %}<span class="tag good">Best</span>{% elif r.condition == bw[1] %}<span class="tag bad">Worst</span>{% endif %}</div>
+        <div class="nm">{{ r.condition }}</div>
+        <div class="rec">{{ r.wins }}-{{ r.losses }}</div>
+        <div class="ln">{{ fmt(r.ppg) }} pts for · {{ fmt(r.papg) }} against</div>
+        <div class="ln">{{ fmt(r.ypp, '{:.1f}') }} yds/play · {{ r.games }} game{{ 's' if r.games != 1 }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endmacro %}
+  {{ wpanel('w-now', weather_now, bw_now, False) }}
+  {% if weather_multi %}{{ wpanel('w-multi', weather_multi, bw_multi, True) }}{% endif %}
+</section>
+</div>
+
+<div class="tab-panel" id="tab-games" hidden>
+<section class="tsec">
+  <div class="section-head"><h2>Game log</h2></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Wk</th><th>Opponent</th><th>Result</th><th class="num">Yards</th><th class="num">Yds/play</th><th>Weather</th></tr></thead>
+    <tbody>
+    {% for g in log %}
+    <tr>
+      <td class="muted">{{ g.week }}</td>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=g.opponent, season=season) }}" style="--team: {{ TEAMS[g.opponent][1] if g.opponent in TEAMS else '#555' }}"><span class="faint" style="width:14px">{{ '' if g.is_home else '@' }}</span><span class="dot"></span>{{ TEAMS[g.opponent][0] if g.opponent in TEAMS else g.opponent }}</a></td>
+      <td><span class="res {{ g.result }}">{{ g.result }}</span><b>{{ g.pf|int }}-{{ g.pa|int }}</b></td>
+      <td class="num">{{ g.yards|int }}</td><td class="num">{{ fmt(g.ypp, '{:.2f}') }}</td>
+      <td><span class="cond">{{ COND_ICONS.get(g.condition, '') }} {{ g.condition }}</span> <span class="faint" style="font-size:.78rem;margin-left:6px">{{ g.weather_desc }}</span></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+</div>
+
+</div>
+
+<script src="{{ url_for('static', filename='tabs.js') }}"></script>
+<script>
+document.querySelectorAll('#wTabs button').forEach(b => b.addEventListener('click', () => {
+  b.parentElement.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); document.getElementById(x.dataset.tab).hidden = x !== b; });
+}));
+const tr = {{ trend.games|tojson }};
+if (window.Chart) {
+  new Chart(document.getElementById('trendChart'), {
+    type: 'line',
+    data: { labels: tr.map(g => 'Wk ' + g.week + ' ' + g.opponent), datasets: [
+      { label: 'Offense EPA/play', data: tr.map(g => g.off_epa), borderColor: '#34d399', backgroundColor: '#34d399', tension: .3, borderWidth: 3 },
+      { label: 'Defense EPA/play allowed', data: tr.map(g => g.def_epa), borderColor: '#f87171', backgroundColor: '#f87171', tension: .3, borderWidth: 3, borderDash: [6, 4] }] },
+    options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+               scales: { x: { grid: { display: false } }, y: { ticks: { callback: v => v.toFixed(2) } } } }
+  });
+}
+const tdData = {{ td_weeks|tojson }};
+const ctx = document.getElementById('tdChart');
+if (window.Chart) {
+  const g = ctx.getContext('2d').createLinearGradient(0, 0, 0, 240);
+  g.addColorStop(0, '{{ row.color }}'); g.addColorStop(1, '{{ row.color }}55');
+  new Chart(ctx, {
+    type: 'bar',
+    data: { labels: tdData.map(d => 'Wk ' + d.week),
+            datasets: [{ label: 'Touchdowns', data: tdData.map(d => d.tds), backgroundColor: g, borderRadius: 8, maxBarThickness: 44,
+                         borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false } },
+               scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+}
+</script>
+{% endblock %}

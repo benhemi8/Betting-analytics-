@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Trends · Gridiron Analytics{% endblock %}
+{% macro delta(v, higher_better, spec) %}{% if v == v and v is not none %}<span class="delta {{ 'up' if (v > 0) == higher_better else 'down' }}">{{ '▲' if v > 0 else '▼' }} {{ spec|format(v|abs) }}</span>{% endif %}{% endmacro %}
+{% macro sos(v) %}{% if v == v and v is not none %}<span class="sos {{ 'hard' if v > 0.03 else 'easy' if v < -0.03 else '' }}">{{ 'Tougher' if v > 0.03 else 'Easier' if v < -0.03 else 'Average' }}</span>{% endif %}{% endmacro %}
+{% block content %}
+<section class="hero slim">
+  <div>
+    <div class="eyebrow">{{ season }} season · through week {{ week }}</div>
+    <h1>Who's trending</h1>
+    <p class="sub">Each team's last 3 games compared with its whole season. Net EPA is offense EPA per play minus defense EPA allowed.</p>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Adjustment">
+    <a class="{{ 'on' if adjusted }}" href="{{ url_for('trends', season=season) }}">Opponent-adjusted</a>
+    <a class="{{ 'on' if not adjusted }}" href="{{ url_for('trends', season=season, adj=0) }}">Raw</a>
+  </div>
+</section>
+{% if adjusted %}<p class="hint" style="margin:-8px 0 18px">Adjusted numbers take out how good each opponent was, using that opponent's other games, so beating up on weak teams doesn't look like improvement.</p>{% endif %}
+
+<section class="section grid grid-2">
+  {% for title, list in [('Heating up', rows[:6]), ('Cooling off', (rows|reverse|list)[:6])] %}
+  <div class="card">
+    <h2>{{ title }}</h2>
+    <ol class="leader-list">
+      {% for r in list %}
+      <li><a class="who" href="{{ url_for('team', abbr=r.team, season=season) }}#form">{{ r.name }}</a>
+        <span class="tm form">{% for c in r.form %}<span class="res {{ c }}">{{ c }}</span>{% endfor %}</span>
+        <span class="val">{{ delta(r.net_d, true, '%.2f') }}</span></li>
+      {% endfor %}
+    </ol>
+  </div>
+  {% endfor %}
+</section>
+
+<section class="section" id="ranks">
+  <div class="section-head"><h2>Rank over time</h2><span class="hint">League rank after each week · 1 = best</span></div>
+  <div class="card">
+    <div class="rank-controls">
+      <select class="select" id="rkMetric" aria-label="Stat">
+        {% for k, label in metrics %}<option value="{{ k }}">{{ label }}</option>{% endfor %}
+      </select>
+      <div class="tabs" id="rkWindow">
+        <button class="on" data-w="0">Season to date</button><button data-w="3">Last 3 games</button><button data-w="5">Last 5 games</button>
+      </div>
+      <div class="tabs" id="rkView">
+        <button class="on" data-v="ranks">Rank</button><button data-v="values">Value</button>
+      </div>
+    </div>
+    <div class="team-chips" id="rkTeams">
+      {% for a, info in TEAMS|dictsort %}<button data-t="{{ a }}" style="--team: {{ info[1] }}" class="{{ 'on' if a in picked }}">{{ a }}</button>{% endfor %}
+    </div>
+    <div class="chart-box tall"><canvas id="rkChart"></canvas></div>
+    <p class="hint" style="margin:8px 0 0">Tap teams to add or remove them (up to 6). In a bye week a team keeps its numbers from the week before.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Every team, last 3 games</h2><span class="hint">Change vs season average · tap a column to sort</span></div>
+  <div class="table-wrap">
+  <table class="sortable">
+    <thead><tr><th>Team</th><th>Last 3</th><th class="num">Pts/G</th><th class="num">Change</th><th class="num">Allowed/G</th><th class="num">Change</th>
+      <th class="num">Offense EPA</th><th class="num">Defense EPA</th><th class="num">Net EPA change</th><th>Recent opponents</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=r.team, season=season) }}#form" style="--team: {{ r.color }}"><span class="dot"></span>{{ r.name }}</a></td>
+      <td class="form" data-v="{{ r.form.count('W') }}">{% for c in r.form %}<span class="res {{ c }}">{{ c }}</span>{% endfor %}</td>
+      <td class="num">{{ fmt(r.pf) }}</td><td class="num" data-v="{{ r.pf_d }}">{{ delta(r.pf_d, true, '%.1f') }}</td>
+      <td class="num">{{ fmt(r.pa) }}</td><td class="num" data-v="{{ r.pa_d }}">{{ delta(r.pa_d, false, '%.1f') }}</td>
+      <td class="num" data-v="{{ r.off_d }}">{{ delta(r.off_d, true, '%.3f') }}</td>
+      <td class="num" data-v="{{ r.def_d }}">{{ delta(r.def_d, false, '%.3f') }}</td>
+      <td class="num" data-v="{{ r.net_d }}"><b>{{ delta(r.net_d, true, '%.3f') }}</b></td>
+      <td data-v="{{ r.sos }}">{{ sos(r.sos) }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="hint" style="margin-top:8px">Green means better than the team's season average: more points, fewer allowed, higher offense EPA, lower defense EPA. Recent opponents compares the last 3 opponents' strength with the league average.</p>
+</section>
+<script src="{{ url_for('static', filename='sort.js') }}"></script>
+<script>
+(function () {
+  const season = {{ season|tojson }};
+  const state = { metric: 'adj_net_epa', window: 0, view: 'ranks', teams: {{ picked|tojson }} };
+  let chart, data;
+  function visible(hex) {
+    const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    if ((0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.35) return hex;
+    const mix = c => Math.round(c + (255 - c) * 0.45);
+    return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+  }
+  function fmt(v) { return v == null ? '-' : (data.fmt.includes('+') && v > 0 ? '+' : '') + v.toFixed(data.fmt.includes('3') ? 3 : data.fmt.includes('2') ? 2 : 1); }
+  function draw() {
+    if (!window.Chart || !data) return;
+    const ranks = state.view === 'ranks';
+    const dashes = [[], [6, 4], [2, 3], [10, 4], [4, 2, 1, 2], [1, 3]];
+    const sets = state.teams.filter(t => data.teams[t]).map((t, i) => ({
+      label: t, data: data.teams[t][state.view], borderColor: visible(data.colors[t]), backgroundColor: visible(data.colors[t]),
+      borderWidth: 3, tension: 0.25, pointRadius: 4, spanGaps: true, borderDash: dashes[i % dashes.length] }));
+    const n = Object.keys(data.teams).length;
+    const y = ranks ? { reverse: true, min: 1, max: n, ticks: { stepSize: 4, callback: v => '#' + v } }
+                    : { reverse: !data.higher, ticks: { callback: v => fmt(v) } };
+    const cfg = { type: 'line', data: { labels: data.weeks.map(w => 'Wk ' + w), datasets: sets },
+      options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        scales: { x: { grid: { display: false } }, y },
+        plugins: { tooltip: { callbacks: { label: c => {
+          const t = data.teams[c.dataset.label], i = c.dataIndex;
+          return `${c.dataset.label}: #${t.ranks[i] ?? '-'} (${fmt(t.values[i])})`; } } } } } };
+    if (chart) chart.destroy();
+    chart = new Chart(document.getElementById('rkChart'), cfg);
+  }
+  function load() {
+    fetch(`/api/rank-history?season=${season}&metric=${state.metric}&window=${state.window}`)
+      .then(r => r.json()).then(d => { data = d; draw(); });
+  }
+  document.getElementById('rkMetric').addEventListener('change', e => { state.metric = e.target.value; load(); });
+  document.querySelectorAll('#rkWindow button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#rkWindow button').forEach(x => x.classList.toggle('on', x === b));
+    state.window = +b.dataset.w; load(); }));
+  document.querySelectorAll('#rkView button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#rkView button').forEach(x => x.classList.toggle('on', x === b));
+    state.view = b.dataset.v; draw(); }));
+  document.querySelectorAll('#rkTeams button').forEach(b => b.addEventListener('click', () => {
+    const t = b.dataset.t, i = state.teams.indexOf(t);
+    if (i >= 0) state.teams.splice(i, 1); else if (state.teams.length < 6) state.teams.push(t); else return;
+    b.classList.toggle('on', i < 0); draw(); }));
+  load();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Defense breakdown · Gridiron Analytics{% endblock %}
+{% block content %}
+<section class="hero slim">
+  <div>
+    <div class="eyebrow">{{ season }} season · through week {{ week }}</div>
+    <h1>Defense breakdown</h1>
+    <p class="sub">What every defense gives up against the run, the pass and in the red zone. Ranks are 1 = best defense. Open a team for its zone map and drive results.</p>
+  </div>
+  <select class="select" aria-label="Open a team's defense" onchange="if (this.value) location='/team/'+this.value+'?season={{ season }}#defense'">
+    <option value="">Open a team's defense</option>
+    {% for a, info in TEAMS|dictsort(by='value') %}<option value="{{ a }}">{{ info[0] }}</option>{% endfor %}
+  </select>
+</section>
+
+<section class="section grid grid-2">
+  <div class="card">
+    <h2>Run vs pass defense</h2>
+    <p class="small muted">EPA allowed per play. Lower is better, so the best defenses sit bottom left.</p>
+    <div class="chart-box tall"><canvas id="defChart"></canvas></div>
+  </div>
+  <div class="card">
+    <h2>Easiest to attack</h2>
+    {% set worst_run = d|sort(attribute='ypc', reverse=True) %}
+    {% set worst_pass = d|sort(attribute='ypd', reverse=True) %}
+    {% set worst_rz = d|sort(attribute='rz', reverse=True) %}
+    {% for title, rows, key, spec in [('On the ground', worst_run, 'ypc', '{:.2f} ypc'), ('Through the air', worst_pass, 'ypd', '{:.2f} yds/dropback'), ('In the red zone', worst_rz, 'rz', '{:.0%} TD')] %}
+    <h3 style="margin-top:14px">{{ title }}</h3>
+    <ol class="leader-list">{% for r in rows[:3] %}<li><a class="who" href="{{ url_for('team', abbr=r.team, season=season) }}#defense">{{ r.name }}</a><span class="val">{{ fmt(r[key], spec) }}</span></li>{% endfor %}</ol>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="card">
+    <h2>Most exploitable spots</h2>
+    <p class="small muted">Where defenses give up the most compared with the league average for that kind of play. Small samples are pulled toward average.</p>
+    <ol class="leader-list spots">
+      {% for z in spots %}
+      <li><a class="who" href="{{ url_for('team', abbr=z.defteam, season=season) }}#defense">{{ TEAMS[z.defteam][0] }}</a>
+        <span class="tm">{{ z.zone }} {{ 'pass' if z.kind == 'pass' else 'run' }}</span>
+        <span class="val">{{ fmt(z.epa, '{:+.2f}') }} <span class="faint small">vs {{ fmt(z.league, '{:+.2f}') }}, {{ z.n }} plays</span></span></li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Every defense</h2>
+    <div class="tabs" id="groupTabs">{% for group in groups %}<button class="{{ 'on' if loop.first }}" data-g="{{ group }}">{{ group }}</button>{% endfor %}</div>
+  </div>
+  <div class="table-wrap">
+  <table class="sortable">
+    <thead><tr><th>Team</th>
+      {% for key, label, group, spec in metrics %}<th class="num" data-g="{{ group }}" title="{{ label }}">{{ label.replace(' allowed', '').replace(' / game', '/G') }}</th>{% endfor %}
+    </tr></thead>
+    <tbody>
+    {% for r in d|sort(attribute='ppg') %}
+    <tr>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=r.team, season=season) }}#defense" style="--team: {{ r.color }}"><span class="dot"></span>{{ r.name }}</a></td>
+      {% for key, label, group, spec in metrics %}
+      <td class="num" data-g="{{ group }}" data-v="{{ r[key ~ '_rank'] }}"><span class="heat-cell {{ rank_cls(r[key ~ '_rank'], n_teams) }}">{{ fmt(r[key], spec) }}</span></td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="hint" style="margin-top:8px">Tap a column to sort; it orders teams by rank. Green is top third, red is bottom third.</p>
+</section>
+<script src="{{ url_for('static', filename='sort.js') }}"></script>
+<script>
+const rows = {{ d|tojson }};
+function showGroup(g) {
+  document.querySelectorAll('#groupTabs button').forEach(b => b.classList.toggle('on', b.dataset.g === g));
+  document.querySelectorAll('[data-g]').forEach(el => { if (el.tagName !== 'BUTTON') el.hidden = el.dataset.g !== g; });
+}
+document.querySelectorAll('#groupTabs button').forEach(b => b.addEventListener('click', () => showGroup(b.dataset.g)));
+showGroup({{ (groups|list)[0]|tojson }});
+if (window.Chart) {
+  new Chart(document.getElementById('defChart'), {
+    type: 'scatter',
+    data: { datasets: [{ data: rows.map(r => ({ x: r.rush_epa, y: r.pass_epa, t: r.team })),
+      pointRadius: 6,
+      pointBackgroundColor: 'rgba(91,140,255,0.75)',
+      pointBorderColor: 'rgba(255,255,255,0.4)' }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: c => `${c.raw.t}: run ${c.raw.x.toFixed(3)}, pass ${c.raw.y.toFixed(3)}` } } },
+      onClick: (e, els) => { if (els.length) location = '/team/' + rows[els[0].index].team + '?season={{ season }}#defense'; },
+      scales: { x: { title: { display: true, text: 'Run EPA allowed' } }, y: { title: { display: true, text: 'Pass EPA allowed' } } } },
+    plugins: [{ id: 'labels', afterDatasetsDraw(chart) {
+      const ctx = chart.ctx; ctx.save(); ctx.font = '600 10px Inter, sans-serif'; ctx.fillStyle = '#c5cedb';
+      chart.getDatasetMeta(0).data.forEach((pt, i) => ctx.fillText(rows[i].team, pt.x + 8, pt.y + 3)); ctx.restore(); } }]
+  });
+}
+</script>
+{% endblock %}

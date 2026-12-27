@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block content %}
+{% set by_pts = table|sort(attribute='off_ppg', reverse=True) %}
+{% set by_def = table|sort(attribute='def_ppg') %}
+{% set by_td = table|sort(attribute='total_td', reverse=True) %}
+{% set by_win = table|sort(attribute='wins', reverse=True) %}
+<section class="hero">
+  <div>
+    <div class="eyebrow">{{ season }} NFL season · through week {{ week }}</div>
+    <h1>Every team, by the numbers.</h1>
+    <p class="sub">Tap a team for its strengths, weaknesses, players and form. Games has this week's predictions.</p>
+  </div>
+  <div class="hero-stats">
+    <a class="pill-stat" href="{{ url_for('team', abbr=by_win[0].team, season=season) }}"><span>Best record</span><b>{{ by_win[0].team }} {{ by_win[0].wins }}-{{ by_win[0].losses }}</b></a>
+    <a class="pill-stat" href="{{ url_for('team', abbr=by_td[0].team, season=season) }}"><span>Most touchdowns</span><b>{{ by_td[0].team }} · {{ by_td[0].total_td|int }}</b></a>
+    <a class="pill-stat" href="{{ url_for('team', abbr=by_pts[0].team, season=season) }}"><span>Top offense</span><b>{{ by_pts[0].team }} · {{ fmt(by_pts[0].off_ppg) }} ppg</b></a>
+    <a class="pill-stat" href="{{ url_for('team', abbr=by_def[0].team, season=season) }}"><span>Top defense</span><b>{{ by_def[0].team }} · {{ fmt(by_def[0].def_ppg) }} allowed</b></a>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Standings</h2>
+    <div class="tabs" id="viewTabs" role="tablist">
+      <button class="on" data-view="divisions">By division</button>
+      <button data-view="table">All stats</button>
+    </div>
+  </div>
+  <div id="view-divisions" class="div-grid">
+    {% for div, rows in divisions.items() %}
+    <div class="card div-card">
+      <h3>{{ div }}</h3>
+      <table class="compact div-table">
+        <thead><tr><th>Team</th><th class="num">W-L</th><th class="num" title="Points scored minus points allowed">Pt diff</th></tr></thead>
+        <tbody>
+        {% for t in rows %}
+        <tr>
+          <td><a class="team-cell" href="{{ url_for('team', abbr=t.team, season=season) }}" style="--team: {{ t.color }}"><span class="badge-team xs">{{ t.team }}</span><span class="tn">{{ t.name.split(' ')[-1] }}</span></a></td>
+          <td class="num"><b>{{ t.wins }}-{{ t.losses }}{% if t.ties %}-{{ t.ties }}{% endif %}</b></td>
+          {% set diff = (t.pf - t.pa)|int %}<td class="num {{ 'pos' if diff > 0 else 'neg' if diff < 0 }}">{{ '%+d'|format(diff) }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+  </div>
+  <div id="view-table" hidden>
+  <div class="table-wrap">
+  <table class="sortable">
+    <thead><tr>
+      <th>Team</th><th class="num">W-L</th><th class="num">Pts/G</th><th class="num">Opp/G</th><th class="num">Yds/G</th>
+      <th class="num">Pass/G</th><th class="num">Rush/G</th><th class="num">TD</th><th class="num">Pass TD</th><th class="num">Rush TD</th>
+      <th class="num">Off EPA</th><th class="num">Def EPA</th><th class="num">3rd %</th><th class="num">RZ TD %</th>
+    </tr></thead>
+    <tbody>
+    {% for t in table %}
+    <tr>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=t.team, season=season) }}" style="--team: {{ t.color }}"><span class="dot"></span>{{ t.name }}</a></td>
+      <td class="num" data-v="{{ t.wins - t.losses }}">{{ t.wins }}-{{ t.losses }}{% if t.ties %}-{{ t.ties }}{% endif %}</td>
+      <td class="num">{{ fmt(t.off_ppg) }}</td><td class="num">{{ fmt(t.def_ppg) }}</td><td class="num">{{ fmt(t.off_ypg) }}</td>
+      <td class="num">{{ fmt(t.off_pass_ypg) }}</td><td class="num">{{ fmt(t.off_rush_ypg) }}</td>
+      <td class="num"><b>{{ t.total_td|int }}</b></td><td class="num">{{ t.pass_td|int }}</td><td class="num">{{ t.rush_td|int }}</td>
+      <td class="num {{ 'pos' if t.off_pass_epa > 0 else 'neg' }}">{{ fmt(t.off_pass_epa, '{:+.2f}') }}</td>
+      <td class="num {{ 'neg' if t.def_pass_epa > 0 else 'pos' }}">{{ fmt(t.def_pass_epa, '{:+.2f}') }}</td>
+      <td class="num" data-v="{{ t.off_third }}">{{ fmt(t.off_third, '{:.0%}') }}</td><td class="num" data-v="{{ t.off_rz }}">{{ fmt(t.off_rz, '{:.0%}') }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="hint" style="margin-top:8px">Tap a column to sort. Off and Def EPA are for passing plays.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>League leaders</h2></div>
+  <div class="grid grid-4">
+  {% for title, rows in leaders.items() %}
+    <div class="card">
+      <h3>{{ title }}</h3>
+      <ol class="leader-list">
+        {% for r in rows %}<li><span class="who">{{ r.player }}<a class="tm" href="{{ url_for('team', abbr=r.team, season=season) }}">{{ r.team }}</a></span><span class="val">{{ "{:,}".format(r.value) }}</span></li>{% endfor %}
+      </ol>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+<script src="{{ url_for('static', filename='sort.js') }}"></script>
+<script>
+document.querySelectorAll('#viewTabs button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#viewTabs button').forEach(x => {
+    x.classList.toggle('on', x === b);
+    document.getElementById('view-' + x.dataset.view).hidden = x !== b;
+  });
+}));
+</script>
+{% endblock %}

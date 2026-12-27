@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Weather · Gridiron Analytics{% endblock %}
+{% block season_picker %}
+<form method="get">
+  <select class="select" name="season" onchange="this.form.submit()" aria-label="Seasons">
+    <option value="all" {% if choice == 'all' %}selected{% endif %}>All seasons</option>
+    {% for s in seasons %}<option value="{{ s }}" {% if choice == s|string %}selected{% endif %}>{{ s }} season</option>{% endfor %}
+  </select>
+</form>
+{% endblock %}
+{% block content %}
+<section>
+  <div class="eyebrow">{{ label }}</div>
+  <h1>How weather changes the game.</h1>
+  <p class="sub">Scoring and efficiency league-wide in every condition, then every team's record in each.</p>
+</section>
+
+<section class="section">
+  <div class="cond-grid">
+    {% for r in league %}
+    <div class="cond-card">
+      <div class="top"><span class="ico">{{ COND_ICONS.get(r.condition, '🏈') }}</span><span class="faint" style="font-size:.75rem">{{ r.games }} games</span></div>
+      <div class="nm">{{ r.condition }}</div>
+      <div class="rec">{{ fmt(r.ppg) }} <span class="faint" style="font-size:.85rem;font-weight:600">pts/team</span></div>
+      <div class="ln">{{ fmt(r.ypp, '{:.2f}') }} yds/play · EPA {{ fmt(r.epa, '{:+.3f}') }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section card">
+  <h2>Points per team by condition</h2>
+  <div class="chart-box"><canvas id="wChart"></canvas></div>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Every team by condition</h2><span class="hint">Record and points per game · green = winning, red = losing · tap a column to sort</span></div>
+  <div class="table-wrap"><table class="sortable">
+    <thead><tr><th>Team</th>{% for c in conditions %}<th>{{ COND_ICONS.get(c) }} {{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for t in team_rows %}
+    <tr>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=t.abbr) }}" style="--team: {{ TEAMS[t.abbr][1] }}"><span class="dot"></span>{{ TEAMS[t.abbr][0] }}</a></td>
+      {% for c in conditions %}{% set s = t.splits.get(c) %}
+      {% if s and s.games %}
+        {% set pct = s.wins / s.games %}
+        {% set col = '52,211,153' if pct > 0.5 else '248,113,113' if pct < 0.5 else '138,149,168' %}
+        {% set alpha = 0.08 + 0.22 * ((pct - 0.5)|abs * 2) %}
+        <td data-v="{{ pct }}"><span class="heat" style="background:rgba({{ col }},{{ alpha }});color:rgb({{ col }})">{{ s.wins }}-{{ s.losses }}<small>{{ fmt(s.ppg, '{:.0f}') }} pts</small></span></td>
+      {% else %}<td data-v="-1"><span class="faint">-</span></td>{% endif %}
+      {% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+<script src="{{ url_for('static', filename='sort.js') }}"></script>
+<script>
+const w = {{ league|tojson }};
+const icons = {{ COND_ICONS|tojson }};
+if (window.Chart) {
+  const ctx = document.getElementById('wChart');
+  const g = ctx.getContext('2d').createLinearGradient(0, 0, 0, 240);
+  g.addColorStop(0, '#5b8cff'); g.addColorStop(1, 'rgba(139,92,246,0.35)');
+  new Chart(ctx, {
+    type: 'bar',
+    data: { labels: w.map(r => (icons[r.condition] || '') + ' ' + r.condition),
+            datasets: [{ data: w.map(r => r.ppg), backgroundColor: g, borderRadius: 8, maxBarThickness: 56 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false },
+               tooltip: { callbacks: { label: c => c.parsed.y.toFixed(1) + ' pts per team (' + w[c.dataIndex].games + ' games)' } } },
+               scales: { x: { grid: { display: false } }, y: { beginAtZero: true } } }
+  });
+}
+</script>
+{% endblock %}

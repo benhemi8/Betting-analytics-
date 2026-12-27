@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }} · Gridiron Analytics{% endblock %}
+{% block content %}
+<div style="--team: {{ team_color(p.team) }}">
+<section class="team-hero">
+  <div class="left">
+    <span class="badge-team">{{ initials(p.name) }}</span>
+    <div>
+      <div class="eyebrow">{{ season }} season · {{ p.role }}</div>
+      <h1>{{ p.name }}</h1>
+      <div class="record-row">
+        <a class="chip-glass btn-link" href="{{ url_for('team', abbr=p.team, season=season) }}">{{ TEAMS[p.team][0] if p.team in TEAMS else p.team }}</a>
+        <span class="chip-glass">{{ p.games }} games</span>
+        <span class="chip-glass">{{ p.tds|int }} total TD</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="kpis">
+  {% if p.att >= 5 %}
+  <div class="kpi feature"><div class="label">Passing yards</div><div class="value">{{ "{:,}".format(p.pass_yds|int) }}</div>
+    <div class="foot"><span class="rank {{ rank_cls(p.pass_yds_rank, 32) }}">#{{ p.pass_yds_rank }} in NFL</span></div></div>
+  <div class="kpi"><div class="label">Completions</div><div class="value">{{ p.cmp|int }}/{{ p.att|int }}</div><div class="foot">{{ fmt(p.cmp / p.att, '{:.1%}') }} · {{ fmt(p.pass_yds / p.att, '{:.1f}') }} yds/att</div></div>
+  <div class="kpi"><div class="label">TD / INT</div><div class="value">{{ p.pass_td|int }}<span class="faint" style="font-size:1.1rem"> / {{ p.ints|int }}</span></div><div class="foot">{{ p.sacked|int }} sacks taken</div></div>
+  <div class="kpi"><div class="label">EPA per dropback</div><div class="value">{{ fmt(p.pass_epa / (p.att + p.sacked), '{:+.2f}') }}</div><div class="foot">above 0 is good</div></div>
+  {% endif %}
+  {% if p.car >= 5 %}
+  <div class="kpi {{ 'feature' if p.role == 'Runner' }}"><div class="label">Rushing yards</div><div class="value">{{ "{:,}".format(p.rush_yds|int) }}</div>
+    <div class="foot"><span class="rank {{ rank_cls(p.rush_yds_rank, 32) }}">#{{ p.rush_yds_rank }} in NFL</span> {{ p.car|int }} carries · {{ fmt(p.rush_yds / p.car, '{:.1f}') }} ypc</div></div>
+  <div class="kpi"><div class="label">Rushing TD</div><div class="value">{{ p.rush_td|int }}</div><div class="foot">{{ fmt(p.rush_epa / p.car, '{:+.2f}') }} EPA per carry</div></div>
+  {% endif %}
+  {% if p.tgt >= 5 %}
+  <div class="kpi {{ 'feature' if p.role == 'Receiver' }}"><div class="label">Receiving yards</div><div class="value">{{ "{:,}".format(p.rec_yds|int) }}</div>
+    <div class="foot"><span class="rank {{ rank_cls(p.rec_yds_rank, 32) }}">#{{ p.rec_yds_rank }} in NFL</span></div></div>
+  <div class="kpi"><div class="label">Catches</div><div class="value">{{ p.rec|int }}/{{ p.tgt|int }}</div><div class="foot">{{ fmt(p.rec / p.tgt, '{:.0%}') }} catch rate · {{ fmt(p.rec_yds / p.rec if p.rec else 0, '{:.1f}') }} yds/catch</div></div>
+  <div class="kpi"><div class="label">Receiving TD</div><div class="value">{{ p.rec_td|int }}</div><div class="foot">{{ fmt(p.rec_yds / p.games, '{:.1f}') }} yds/game</div></div>
+  {% endif %}
+</div>
+
+<section class="section">
+  <div class="card">
+    <h2>Yards by game</h2>
+    <div class="chart-box"><canvas id="ydsChart"></canvas></div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Performance by weather</h2><span class="hint">Per game, every season on file</span></div>
+  <div class="cond-grid">
+    {% for r in weather %}
+    <div class="cond-card">
+      <div class="top"><span class="ico">{{ COND_ICONS.get(r.condition, '🏈') }}</span></div>
+      <div class="nm">{{ r.condition }}</div>
+      <div class="rec">{{ fmt(r.yds, '{:.0f}') }} <span class="faint" style="font-size:.8rem;font-weight:600">yds/g</span></div>
+      <div class="ln">{{ fmt(r.tds, '{:.1f}') }} TD per game</div>
+      <div class="ln">{{ r.games }} game{{ 's' if r.games != 1 }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Game log</h2>
+    {% if seasons|length > 1 %}<div class="tabs">{% for s in seasons %}<a class="{{ 'on' if s == season }}" href="{{ url_for('player', pid=pid, season=s) }}">{{ s }}</a>{% endfor %}</div>{% endif %}
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Wk</th><th>Opponent</th><th>Result</th>
+      {% if p.att >= 5 %}<th class="num">Cmp/Att</th><th class="num">Pass yds</th><th class="num">TD</th><th class="num">INT</th>{% endif %}
+      {% if p.car >= 5 %}<th class="num">Car</th><th class="num">Rush yds</th><th class="num">TD</th>{% endif %}
+      {% if p.tgt >= 5 %}<th class="num">Rec/Tgt</th><th class="num">Rec yds</th><th class="num">TD</th>{% endif %}
+      <th>Weather</th></tr></thead>
+    <tbody>
+    {% for g in log %}
+    <tr>
+      <td class="muted">{{ g.week }}</td>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=g.opponent, season=season) }}" style="--team: {{ team_color(g.opponent) }}"><span class="dot"></span>{{ g.opponent }}</a></td>
+      <td>{% if g.result == g.result %}<span class="res {{ g.result }}">{{ g.result }}</span>{{ g.pf|int }}-{{ g.pa|int }}{% endif %}</td>
+      {% if p.att >= 5 %}<td class="num">{{ g.cmp|int }}/{{ g.att|int }}</td><td class="num"><b>{{ g.pass_yds|int }}</b></td><td class="num">{{ g.pass_td|int }}</td><td class="num">{{ g.ints|int }}</td>{% endif %}
+      {% if p.car >= 5 %}<td class="num">{{ g.car|int }}</td><td class="num"><b>{{ g.rush_yds|int }}</b></td><td class="num">{{ g.rush_td|int }}</td>{% endif %}
+      {% if p.tgt >= 5 %}<td class="num">{{ g.rec|int }}/{{ g.tgt|int }}</td><td class="num"><b>{{ g.rec_yds|int }}</b></td><td class="num">{{ g.rec_td|int }}</td>{% endif %}
+      <td><span class="cond">{{ COND_ICONS.get(g.condition, '') }} {{ g.condition }}</span></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+</div>
+<script>
+const log = {{ log|tojson }};
+if (window.Chart) {
+  const sets = [['pass_yds', 'Passing', '#5b8cff'], ['rush_yds', 'Rushing', '#34d399'], ['rec_yds', 'Receiving', '#fbbf24']]
+    .filter(([k]) => log.some(g => g[k] > 0))
+    .map(([k, label, color]) => ({ label, data: log.map(g => g[k]), backgroundColor: color, borderRadius: 6, maxBarThickness: 44 }));
+  new Chart(document.getElementById('ydsChart'), {
+    type: 'bar',
+    data: { labels: log.map(g => 'Wk ' + g.week + ' ' + g.opponent), datasets: sets },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: sets.length > 1 } },
+               scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true } } }
+  });
+}
+</script>
+{% endblock %}

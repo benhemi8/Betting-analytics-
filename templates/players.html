@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Players · Gridiron Analytics{% endblock %}
+{% block content %}
+<section class="hero slim">
+  <div>
+    <div class="eyebrow">{{ season }} season · through week {{ week }}</div>
+    <h1>Players</h1>
+    <p class="sub">Every passer, runner and receiver. Tap a name for game-by-game stats and weather splits.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="grid grid-4">
+    {% for title, rows in leaders.items() %}
+    <div class="card">
+      <h3>{{ title }}</h3>
+      <ol class="leader-list">
+        {% for r in rows %}<li><a class="who" href="{{ url_for('player', pid=r.player_id, season=season) }}">{{ r.name }}</a><span class="tm">{{ r.team }}</span><span class="val">{{ "{:,}".format(r[keys[title]]|int) }}</span></li>{% endfor %}
+      </ol>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>All players</h2>
+    <div class="filters">
+      <div class="tabs" id="roleTabs">
+        <button class="on" data-role="">All</button><button data-role="Passer">Passers</button>
+        <button data-role="Runner">Runners</button><button data-role="Receiver">Receivers</button>
+      </div>
+      <input class="search" id="playerSearch" type="search" placeholder="Search players or teams" aria-label="Search players">
+    </div>
+  </div>
+  <div class="table-wrap">
+  <table class="sortable" id="playerTable">
+    <thead><tr><th>Player</th><th>Team</th><th>Role</th><th class="num">G</th><th class="num">Pass yds</th><th class="num">Pass TD</th>
+      <th class="num">Rush yds</th><th class="num">Rush TD</th><th class="num">Rec</th><th class="num">Rec yds</th><th class="num">Rec TD</th><th class="num">Total yds</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr data-role="{{ r.role }}" data-q="{{ r.name|lower }} {{ r.team|lower }} {{ (TEAMS[r.team][0] if r.team in TEAMS else '')|lower }}">
+      <td><a href="{{ url_for('player', pid=r.player_id, season=season) }}"><b>{{ r.name }}</b></a></td>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=r.team, season=season) }}" style="--team: {{ team_color(r.team) }}"><span class="dot"></span>{{ r.team }}</a></td>
+      <td class="muted">{{ r.role }}</td><td class="num">{{ r.games }}</td>
+      <td class="num">{{ r.pass_yds|int }}</td><td class="num">{{ r.pass_td|int }}</td>
+      <td class="num">{{ r.rush_yds|int }}</td><td class="num">{{ r.rush_td|int }}</td>
+      <td class="num">{{ r.rec|int }}</td><td class="num">{{ r.rec_yds|int }}</td><td class="num">{{ r.rec_td|int }}</td>
+      <td class="num"><b>{{ r.scrim_yds|int }}</b></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="more-row"><button class="btn ghost" id="showAll" hidden></button><span class="hint" id="countNote"></span></div>
+</section>
+<script src="{{ url_for('static', filename='sort.js') }}"></script>
+<script>
+let role = '', showAll = false;
+const LIMIT = 40;
+const q = document.getElementById('playerSearch');
+const more = document.getElementById('showAll');
+// Show the top 40 rows until someone searches, sorts or asks for everyone.
+function filter() {
+  const t = q.value.trim().toLowerCase();
+  let shown = 0, matches = 0;
+  document.querySelectorAll('#playerTable tbody tr').forEach(tr => {
+    const match = !((role && tr.dataset.role !== role) || (t && !tr.dataset.q.includes(t)));
+    if (match) matches++;
+    const show = match && (showAll || t || shown < LIMIT);
+    if (show) shown++;
+    tr.hidden = !show;
+  });
+  more.hidden = shown >= matches;
+  more.textContent = `Show all ${matches} players`;
+}
+q.addEventListener('input', filter);
+more.addEventListener('click', () => { showAll = true; filter(); });
+document.querySelectorAll('#playerTable th').forEach(th => th.addEventListener('click', () => setTimeout(filter)));
+filter();
+document.querySelectorAll('#roleTabs button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#roleTabs button').forEach(x => x.classList.toggle('on', x === b));
+  role = b.dataset.role; filter();
+}));
+</script>
+{% endblock %}

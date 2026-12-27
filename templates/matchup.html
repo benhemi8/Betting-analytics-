@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% block title %}{{ away }} at {{ home }} · Gridiron Analytics{% endblock %}
+{% macro rank(r) %}{% if r is not none and r == r %}<span class="rank {{ rank_cls(r, n_teams) }}">#{{ r }}</span>{% endif %}{% endmacro %}
+{% macro team_select(name, current, other) %}
+<select class="select" name="{{ name }}" aria-label="{{ name|capitalize }} team" onchange="this.form.submit()">
+  {% for x, info in TEAMS|dictsort(by='value') %}<option value="{{ x }}" {% if x == current %}selected{% endif %} {% if x == other %}disabled{% endif %}>{{ info[0] }}</option>{% endfor %}
+</select>
+{% endmacro %}
+{% block content %}
+<form class="cmp-pick pred-pick" method="get">
+  <input type="hidden" name="season" value="{{ season }}">
+  <input type="hidden" name="swap" value="1">
+  {{ team_select('away', away, home) }}
+  <a class="swap" href="{{ url_for('matchup', away=home, home=away, season=season, swap=1) }}" title="Swap home and away" aria-label="Swap home and away">⇄</a>
+  {{ team_select('home', home, away) }}
+  <select class="select" name="cond" aria-label="Weather" onchange="this.form.submit()">
+    <option value="auto" {{ 'selected' if cond == 'auto' }}>{{ 'Forecast weather' if auto_wx else 'Weather: mild' }}</option>
+    {% for c in conditions %}<option value="{{ c }}" {{ 'selected' if cond == c }}>{{ COND_ICONS.get(c, '') }} {{ c }}</option>{% endfor %}
+  </select>
+  <label class="check"><input type="checkbox" name="neutral" value="1" {{ 'checked' if neutral }} onchange="this.form.submit()"> Neutral site</label>
+</form>
+
+{% set ph = (100 * pred.p_home)|round|int %}
+<section class="card pred-hero" style="--ta: {{ ra.color }}; --tb: {{ rh.color }}">
+  <div class="eyebrow center">
+    {% if game %}{{ week_label(game.week) }} · {{ kickoff(game) }} · {{ game.stadium }}{% else %}Not on the schedule · {{ season }} season{% endif %}
+  </div>
+  <div class="score-row">
+    {% for abbr, r, pts, side in [(away, ra, pred.away_pts, 'a'), (home, rh, pred.home_pts, 'b')] %}
+    <a class="score-team {{ side }}" href="{{ url_for('team', abbr=abbr, season=season) }}">
+      <span class="badge-team" style="--team: {{ r.color }}">{{ abbr }}</span>
+      <span class="nm">{{ r.name }}</span>
+      <span class="rec">{{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}{% if side == 'b' and not neutral %} · home{% endif %}</span>
+    </a>
+    <div class="score {{ 'win' if (side == 'b' and pred.margin > 0) or (side == 'a' and pred.margin < 0) }}">{{ pts }}</div>
+    {% if side == 'a' %}<div class="dash">–</div>{% endif %}
+    {% endfor %}
+  </div>
+  <div class="prob big">
+    <div class="prob-bar"><span class="a" style="width: {{ 100 - ph }}%"></span><span class="b" style="width: {{ ph }}%"></span></div>
+    <div class="prob-lbl"><span><b>{{ 100 - ph }}%</b> {{ away }}</span><span class="faint">chance to win</span><span>{{ home }} <b>{{ ph }}%</b></span></div>
+  </div>
+  <p class="verdict">
+    {% set fav = home if pred.margin > 0 else away %}
+    {% if pred.margin|abs < 1 %}A coin flip.{% else %}<b>{{ TEAMS[fav][0] }}</b> by about {{ pred.margin|abs|round|int }}.{% endif %}
+    {% if game and game.spread_line == game.spread_line %}
+      <span class="faint">Betting line: {% if game.spread_line > 0 %}{{ home }} by {{ game.spread_line }}{% elif game.spread_line < 0 %}{{ away }} by {{ -game.spread_line }}{% else %}even{% endif %}{% if game.total_line == game.total_line %}, total {{ game.total_line }}{% endif %}.</span>
+    {% endif %}
+  </p>
+  <div class="hero-facts">
+    <span class="cond">{{ COND_ICONS.get(condition, '') }} {{ condition }}{% if cond == 'auto' and auto_wx %} · {{ auto_wx.label }}{% endif %}</span>
+    <span class="chip-soft"><b class="tname" style="--t: {{ ra.color }}">{{ away }}</b> better in {{ edges.a }} of {{ rows|length }} key stats, <b class="tname" style="--t: {{ rh.color }}">{{ home }}</b> in {{ edges.b }}</span>
+    {% for g in h2h %}<span class="chip-soft"><span class="res {{ g.result }}">{{ g.result }}</span>{{ away }} {{ g.pf|int }}-{{ g.pa|int }} {{ home }} in week {{ g.week }}</span>{% endfor %}
+  </div>
+</section>
+
+<nav class="ptabs" data-tabs data-alias='{"keys": "matchups"}' aria-label="Matchup sections">
+  <a href="#matchups" data-tab="matchups">Key matchups</a>
+  <a href="#stats" data-tab="stats">Stat by stat</a>
+  <a href="#players" data-tab="players">Players</a>
+  <a href="#weather" data-tab="weather">Weather</a>
+  <a href="#model" data-tab="model">How it's predicted</a>
+</nav>
+
+<section class="tab-panel" id="tab-matchups">
+  <p class="hint" style="margin:0 0 12px">Each offense against the defense it faces. # is league rank, 1 = best.</p>
+  <div class="grid grid-2">
+    {% for k in keys %}
+    <div class="card key-card">
+      <div class="key-top"><b>{{ k.label }}</b>
+        <span class="tag edge" style="--team: {{ team_color(k.off if k.gap > 0 else k.deff) }}">{{ 'Edge ' ~ k.off ~ ' offense' if k.gap > 0 else ('Edge ' ~ k.deff ~ ' defense' if k.gap < 0 else 'Even') }}</span></div>
+      <div class="key-row"><span>{{ k.off }} offense</span><span class="rank {{ rank_cls(k.off_rank, n_teams) }}">#{{ k.off_rank }}</span></div>
+      <div class="key-row"><span>{{ k.deff }} defense</span><span class="rank {{ rank_cls(k.def_rank, n_teams) }}">#{{ k.def_rank }}</span></div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="tab-panel" id="tab-stats" hidden>
+  <div class="card cmp-table">
+    <div class="cmp-row head"><div class="val a"><b class="tname" style="--t: {{ ra.color }}">{{ away }}</b></div><div class="lbl faint">Highlighted side is better · # is league rank</div><div class="val b"><b class="tname" style="--t: {{ rh.color }}">{{ home }}</b></div></div>
+    {% for side_name in ['Offense', 'Defense'] %}
+    <h3>{{ side_name }}</h3>
+    {% for r in rows if r.side == side_name %}
+    <div class="cmp-row">
+      <div class="val a {{ 'win' if r.edge == 'a' }}"><b>{{ r.a }}</b>{{ rank(r.a_rank) }}</div>
+      <div class="lbl">{{ r.label }}
+        <div class="duel" style="--ta: {{ ra.color }}; --tb: {{ rh.color }}">
+          <span class="a" style="width: {{ (50 * (n_teams - r.a_rank + 1) / n_teams)|round if r.a_rank == r.a_rank and r.a_rank is not none else 0 }}%"></span>
+          <span class="b" style="width: {{ (50 * (n_teams - r.b_rank + 1) / n_teams)|round if r.b_rank == r.b_rank and r.b_rank is not none else 0 }}%"></span>
+        </div>
+      </div>
+      <div class="val b {{ 'win' if r.edge == 'b' }}">{{ rank(r.b_rank) }}<b>{{ r.b }}</b></div>
+    </div>
+    {% endfor %}
+    {% endfor %}
+    <h3>Scoring and yards</h3>
+    {% for r in extra %}
+    <div class="cmp-row">
+      <div class="val a {{ 'win' if r.edge == 'a' }}"><b>{{ r.a }}</b></div>
+      <div class="lbl">{{ r.label }}</div>
+      <div class="val b {{ 'win' if r.edge == 'b' }}"><b>{{ r.b }}</b></div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h2>Points scored by week</h2>
+    <div class="chart-box"><canvas id="ptsChart"></canvas></div>
+  </div>
+</section>
+
+<section class="tab-panel" id="tab-players" hidden>
+  {% macro lead(rows, name_key, unit) %}{% if rows %}<b>{{ rows[0][name_key] }}</b><span class="muted"> · {{ "{:,}".format(rows[0].yards|int) }} {{ unit }}, {{ rows[0].td|int }} TD</span>{% else %}<span class="muted">-</span>{% endif %}{% endmacro %}
+  <div class="card cmp-table">
+    <div class="cmp-row head"><div class="val a"><b class="tname" style="--t: {{ ra.color }}">{{ away }}</b></div><div class="lbl faint">Each team's leader</div><div class="val b"><b class="tname" style="--t: {{ rh.color }}">{{ home }}</b></div></div>
+    {% for label, ka, kb in [
+      ('Passing', lead(top_a.passers, 'passer_player_name', 'yds'), lead(top_b.passers, 'passer_player_name', 'yds')),
+      ('Rushing', lead(top_a.rushers, 'rusher_player_name', 'yds'), lead(top_b.rushers, 'rusher_player_name', 'yds')),
+      ('Receiving', lead(top_a.receivers, 'receiver_player_name', 'yds'), lead(top_b.receivers, 'receiver_player_name', 'yds')),
+    ] %}
+    <div class="cmp-row people"><div class="val a">{{ ka }}</div><div class="lbl">{{ label }}</div><div class="val b">{{ kb }}</div></div>
+    {% endfor %}
+    <div class="cmp-row people">
+      <div class="val a">{% if top_a.sacks %}<b>{{ top_a.sacks[0].player }}</b><span class="muted"> · {{ top_a.sacks[0].sacks }} sacks</span>{% else %}-{% endif %}</div>
+      <div class="lbl">Sack leader</div>
+      <div class="val b">{% if top_b.sacks %}<b>{{ top_b.sacks[0].player }}</b><span class="muted"> · {{ top_b.sacks[0].sacks }} sacks</span>{% else %}-{% endif %}</div>
+    </div>
+    <div class="cmp-row people">
+      <div class="val a">{% if top_a.scorers %}<b>{{ top_a.scorers[0].player }}</b><span class="muted"> · {{ top_a.scorers[0].tds }} TD</span>{% else %}-{% endif %}</div>
+      <div class="lbl">Top scorer</div>
+      <div class="val b">{% if top_b.scorers %}<b>{{ top_b.scorers[0].player }}</b><span class="muted"> · {{ top_b.scorers[0].tds }} TD</span>{% else %}-{% endif %}</div>
+    </div>
+  </div>
+</section>
+
+<section class="tab-panel" id="tab-weather" hidden>
+  <div class="grid grid-2">
+    <div class="card">
+      <h2>Game-day weather</h2>
+      <div class="wx-big"><span class="ico">{{ COND_ICONS.get(condition, '🏈') }}</span>
+        <div><div class="nm">{{ condition }}</div>
+          {% if cond == 'auto' and auto_wx %}<div class="ln">{{ auto_wx.label }}</div><div class="faint small">{{ auto_wx.source }}</div>
+          {% elif cond != 'auto' %}<div class="faint small">You picked this condition.</div>
+          {% else %}<div class="faint small">These teams aren't scheduled to meet, so mild weather is assumed. Pick a condition at the top to try others.</div>{% endif %}
+        </div>
+      </div>
+      {% set wx_a, wx_h = pred.parts[away].weather, pred.parts[home].weather %}
+      <p class="small muted" style="margin-top:14px">
+        Weather adds {{ '%+.1f'|format(wx_a) }} points for {{ away }} and {{ '%+.1f'|format(wx_h) }} for {{ home }} compared with an average game.
+        That comes from how scoring changes league-wide in this weather, plus a smaller amount for how each team has done in it over the last two seasons.
+      </p>
+    </div>
+    <div class="card cmp-table">
+      <div class="cmp-row head"><div class="val a"><b class="tname" style="--t: {{ ra.color }}">{{ away }}</b></div><div class="lbl faint">Record and points this season</div><div class="val b"><b class="tname" style="--t: {{ rh.color }}">{{ home }}</b></div></div>
+      {% for c in conds %}
+      {% set x, y = wa.get(c), wb.get(c) %}
+      <div class="cmp-row">
+        <div class="val a">{% if x %}<b>{{ x.wins }}-{{ x.losses }}</b><span class="muted"> · {{ fmt(x.ppg) }} ppg</span>{% else %}<span class="faint">no games</span>{% endif %}</div>
+        <div class="lbl">{{ COND_ICONS.get(c, '') }} {{ c }}</div>
+        <div class="val b">{% if y %}<b>{{ y.wins }}-{{ y.losses }}</b><span class="muted"> · {{ fmt(y.ppg) }} ppg</span>{% else %}<span class="faint">no games</span>{% endif %}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="tab-panel" id="tab-model" hidden>
+  <div class="grid grid-2">
+    <div class="card">
+      <h2>How the score is built</h2>
+      <table class="compact"><thead><tr><th></th><th class="num">{{ away }}</th><th class="num">{{ home }}</th></tr></thead><tbody>
+        <tr><td>League average</td><td class="num">{{ fmt(pred.parts[away].base) }}</td><td class="num">{{ fmt(pred.parts[home].base) }}</td></tr>
+        <tr><td>Own offense</td><td class="num">{{ '%+.1f'|format(pred.parts[away].offense) }}</td><td class="num">{{ '%+.1f'|format(pred.parts[home].offense) }}</td></tr>
+        <tr><td>Opponent's defense</td><td class="num">{{ '%+.1f'|format(pred.parts[away].defense) }}</td><td class="num">{{ '%+.1f'|format(pred.parts[home].defense) }}</td></tr>
+        <tr><td>Home field</td><td class="num">{{ '%+.1f'|format(pred.parts[away].home) }}</td><td class="num">{{ '%+.1f'|format(pred.parts[home].home) }}</td></tr>
+        <tr><td>Weather</td><td class="num">{{ '%+.1f'|format(pred.parts[away].weather) }}</td><td class="num">{{ '%+.1f'|format(pred.parts[home].weather) }}</td></tr>
+        <tr class="total"><td><b>Predicted points</b></td><td class="num"><b>{{ pred.away_pts }}</b></td><td class="num"><b>{{ pred.home_pts }}</b></td></tr>
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h2>What it knows</h2>
+      <p class="small muted">Offense and defense are points per game above or below the league average. Early in a season they lean partly on last season's numbers until a team has played about four games.</p>
+      <p class="small muted">The win chance comes from how far real NFL results usually land from a prediction like this one (about two touchdowns either way).</p>
+      <p class="small muted">It doesn't know about injuries, rest or who's starting at quarterback, so treat it as a starting point.</p>
+    </div>
+  </div>
+</section>
+
+<script src="{{ url_for('static', filename='tabs.js') }}"></script>
+<script>
+const weekly = {{ weekly|tojson }};
+const A = {{ away|tojson }}, B = {{ home|tojson }};
+const colors = { [A]: {{ ra.color|tojson }}, [B]: {{ rh.color|tojson }} };
+// Very dark team colors vanish on the dark background, so lighten them for the lines.
+function visible(hex) {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (lum > 0.35) return hex;
+  const mix = c => Math.round(c + (255 - c) * 0.45);
+  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+}
+if (window.Chart) {
+  const weeks = [...new Set([...weekly[A], ...weekly[B]].map(g => g.week))].sort((x, y) => x - y);
+  const ds = [A, B].map((t, i) => {
+    const byWeek = Object.fromEntries(weekly[t].map(g => [g.week, g]));
+    const c = visible(colors[t]);
+    return { label: t, data: weeks.map(w => byWeek[w] ? byWeek[w].pf : null), borderColor: c, backgroundColor: c,
+             borderWidth: 3, tension: 0.3, spanGaps: true, pointRadius: 4, borderDash: i ? [6, 4] : [],
+             opp: weeks.map(w => byWeek[w] ? (byWeek[w].result + ' vs ' + byWeek[w].opponent) : '') };
+  });
+  new Chart(document.getElementById('ptsChart'), {
+    type: 'line',
+    data: { labels: weeks.map(w => 'Wk ' + w), datasets: ds },
+    options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.raw} pts (${c.dataset.opp[c.dataIndex]})` } } },
+      scales: { x: { grid: { display: false } }, y: { beginAtZero: true } } }
+  });
+}
+</script>
+{% endblock %}

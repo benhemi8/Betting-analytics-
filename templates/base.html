@@ -3,34 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b0f17">
-  <title>{% block title %}Gridiron Analytics{% endblock %}</title>
+  <meta name="theme-color" content="#e9ebe4">
+  <title>{% block title %}{{ BRAND }}{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='chart.umd.js') }}"></script>
   <script>
     if (window.Chart) {
-      Chart.defaults.color = '#8a95a8';
-      Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
-      Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
-      Chart.defaults.plugins.tooltip.backgroundColor = '#131a26';
-      Chart.defaults.plugins.tooltip.borderColor = 'rgba(255,255,255,0.1)';
-      Chart.defaults.plugins.tooltip.borderWidth = 1;
+      Chart.defaults.color = '#5f6862';
+      Chart.defaults.borderColor = 'rgba(23,34,30,0.12)';
+      Chart.defaults.font.family = 'Archivo, system-ui, sans-serif';
+      Chart.defaults.plugins.tooltip.backgroundColor = '#17221e';
+      Chart.defaults.plugins.tooltip.titleColor = '#f8f8f4';
+      Chart.defaults.plugins.tooltip.bodyColor = '#f8f8f4';
       Chart.defaults.plugins.tooltip.padding = 10;
-      Chart.defaults.plugins.tooltip.cornerRadius = 10;
+      Chart.defaults.plugins.tooltip.cornerRadius = 2;
     }
   </script>
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="{{ url_for('index', season=season) }}"><span class="brand-mark">🏈</span>Gridiron Analytics</a>
+  <a class="brand" href="{{ url_for('games', season=season) }}">{{ BRAND }}</a>
   <nav aria-label="Main">
-    <a href="{{ url_for('index', season=season) }}" class="{{ 'active' if active == 'teams' }}">Teams</a>
-    <a href="{{ url_for('games', season=season) }}" class="{{ 'active' if active == 'games' }}">Games</a>
-    <a href="{{ url_for('players', season=season) }}" class="{{ 'active' if active == 'players' }}">Players</a>
-    <a href="{{ url_for('trends', season=season) }}" class="{{ 'active' if active == 'insights' }}">Insights</a>
+    <a href="{{ url_for('games', season=season) }}" class="{{ 'active' if active == 'games' }}" {% if active == 'games' %}aria-current="page"{% endif %}>This week</a>
+    <a href="{{ url_for('index', season=season) }}" class="{{ 'active' if active == 'teams' }}" {% if active == 'teams' %}aria-current="page"{% endif %}>Teams</a>
+    <a href="{{ url_for('players', season=season) }}" class="{{ 'active' if active == 'players' }}" {% if active == 'players' %}aria-current="page"{% endif %}>Players</a>
+    <a href="{{ url_for('trends', season=season) }}" class="{{ 'active' if active == 'insights' }}" {% if active == 'insights' %}aria-current="page"{% endif %}>Insights</a>
   </nav>
   {% block season_picker %}
   <form method="get">
@@ -43,20 +43,19 @@
 {% if status.stale %}
 <div class="stale-banner">The stats haven't refreshed since {{ status.updated }}, so the newest games may be missing.</div>
 {% endif %}
-<main class="fade-in">
+<main>
 {% if active == 'insights' %}
 <nav class="subnav" aria-label="Insights">
-  <a href="{{ url_for('trends', season=season) }}" class="{{ 'on' if sub == 'trends' }}">📈 Trends</a>
-  <a href="{{ url_for('defense', season=season) }}" class="{{ 'on' if sub == 'defense' }}">🛡️ Defense</a>
-  <a href="{{ url_for('weather') }}" class="{{ 'on' if sub == 'weather' }}">🌦️ Weather</a>
+  <a href="{{ url_for('trends', season=season) }}" class="{{ 'on' if sub == 'trends' }}">Trends</a>
+  <a href="{{ url_for('defense', season=season) }}" class="{{ 'on' if sub == 'defense' }}">Defense</a>
+  <a href="{{ url_for('weather') }}" class="{{ 'on' if sub == 'weather' }}">Weather</a>
 </nav>
 {% endif %}
 {% block content %}{% endblock %}
 </main>
 <footer>
-  <div class="data-status"><span class="dot-live {{ 'stale' if status.stale }}"></span>
-    {{ status.season }} data through week {{ status.week }} · updated {{ status.updated }} · refreshes every morning</div>
-  <div>Stats from <a href="https://github.com/nflverse/nflverse-data">nflverse</a> play-by-play, regular season only. EPA is expected points added per play; higher is better for an offense, lower is better for a defense.</div>
+  <p>{{ status.season }} stats through week {{ status.week }}, updated {{ status.updated }}. Stats and lines refresh every morning from <a href="https://github.com/nflverse/nflverse-data">nflverse</a>.</p>
+  <p>Our numbers come from a points model that adjusts for opponent and weather. In testing it did not beat the book's closing line, so it explains games rather than picking them. Injury reports come from the teams' official filings.</p>
 </footer>
 </body>
 </html>

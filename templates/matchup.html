@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ away }} at {{ home }} · Gridiron Analytics{% endblock %}
+{% block title %}{{ away }} at {{ home }} · {{ BRAND }}{% endblock %}
 {% macro rank(r) %}{% if r is not none and r == r %}<span class="rank {{ rank_cls(r, n_teams) }}">#{{ r }}</span>{% endif %}{% endmacro %}
 {% macro team_select(name, current, other) %}
 <select class="select" name="{{ name }}" aria-label="{{ name|capitalize }} team" onchange="this.form.submit()">
@@ -7,55 +7,71 @@
 </select>
 {% endmacro %}
 {% block content %}
-<form class="cmp-pick pred-pick" method="get">
-  <input type="hidden" name="season" value="{{ season }}">
-  <input type="hidden" name="swap" value="1">
-  {{ team_select('away', away, home) }}
-  <a class="swap" href="{{ url_for('matchup', away=home, home=away, season=season, swap=1) }}" title="Swap home and away" aria-label="Swap home and away">⇄</a>
-  {{ team_select('home', home, away) }}
-  <select class="select" name="cond" aria-label="Weather" onchange="this.form.submit()">
-    <option value="auto" {{ 'selected' if cond == 'auto' }}>{{ 'Forecast weather' if auto_wx else 'Weather: mild' }}</option>
-    {% for c in conditions %}<option value="{{ c }}" {{ 'selected' if cond == c }}>{{ COND_ICONS.get(c, '') }} {{ c }}</option>{% endfor %}
-  </select>
-  <label class="check"><input type="checkbox" name="neutral" value="1" {{ 'checked' if neutral }} onchange="this.form.submit()"> Neutral site</label>
-</form>
+{% macro ord(n) %}{{ n }}{{ 'th' if 10 < n % 100 < 14 else {1:'st',2:'nd',3:'rd'}.get(n % 10, 'th') }}{% endmacro %}
+<a class="crumb" href="{{ url_for('games', season=season, week=game.week if game else none) }}">{% if game %}{{ week_label(game.week) }}{% else %}This week{% endif %}</a>
+<div class="versus">
+  <a class="side" href="{{ url_for('team', abbr=away, season=season) }}" style="--c: {{ ra.color }}"><span class="big">{{ away }}</span><span class="full">{{ ra.name }}</span><span class="rec">{{ ra.wins }}-{{ ra.losses }}{% if ra.ties %}-{{ ra.ties }}{% endif %}</span></a>
+  <div class="vs-at">{{ 'vs' if neutral else 'at' }}</div>
+  <a class="side r" href="{{ url_for('team', abbr=home, season=season) }}" style="--c: {{ rh.color }}"><span class="big">{{ home }}</span><span class="full">{{ rh.name }}</span><span class="rec">{{ rh.wins }}-{{ rh.losses }}{% if rh.ties %}-{{ rh.ties }}{% endif %}</span></a>
+</div>
+<p class="when">
+  {% if game %}{{ kickoff(game)|replace(' · ', ' at ') }}, {{ game.stadium }}{% if neutral %} (neutral site){% endif %}.{% else %}Not on the {{ season }} schedule, so this is a what-if{% if neutral %} at a neutral site{% endif %}.{% endif %}
+  {% if cond == 'auto' and auto_wx %}Forecast {{ auto_wx.label|lower|replace('°f', '°F') }}.{% else %}Weather set to {{ condition|lower }}.{% endif %}
+</p>
+<details class="change">
+  <summary>Change teams or weather</summary>
+  <form class="cmp-pick pred-pick" method="get">
+    <input type="hidden" name="season" value="{{ season }}">
+    <input type="hidden" name="swap" value="1">
+    {{ team_select('away', away, home) }}
+    <a class="swap" href="{{ url_for('matchup', away=home, home=away, season=season, swap=1) }}" title="Swap home and away" aria-label="Swap home and away">⇄</a>
+    {{ team_select('home', home, away) }}
+    <select class="select" name="cond" aria-label="Weather" onchange="this.form.submit()">
+      <option value="auto" {{ 'selected' if cond == 'auto' }}>{{ 'Forecast weather' if auto_wx else 'Mild weather' }}</option>
+      {% for c in conditions %}<option value="{{ c }}" {{ 'selected' if cond == c }}>{{ c }}</option>{% endfor %}
+    </select>
+    <label class="check"><input type="checkbox" name="neutral" value="1" {{ 'checked' if neutral }} onchange="this.form.submit()"> Neutral site</label>
+  </form>
+</details>
 
-{% set ph = (100 * pred.p_home)|round|int %}
-<section class="card pred-hero" style="--ta: {{ ra.color }}; --tb: {{ rh.color }}">
-  <div class="eyebrow center">
-    {% if game %}{{ week_label(game.week) }} · {{ kickoff(game) }} · {{ game.stadium }}{% else %}Not on the schedule · {{ season }} season{% endif %}
+<div class="number">
+  <div>
+    <h2>The number</h2>
+    <table class="book">
+      <thead><tr><th></th><th>Book</th><th>Ours</th><th>Difference</th></tr></thead>
+      <tbody>
+        <tr><td>Spread</td><td class="{{ 'none' if not lv.book }}">{{ lv.book or 'None' }}</td><td class="ours">{{ lv.ours }}</td><td class="diff">{{ '%g'|format(lv.gap) ~ ' pt' ~ ('' if lv.gap == 1 else 's') if lv.gap is not none else '' }}</td></tr>
+        <tr><td>Total</td><td class="{{ 'none' if lv.total is none }}">{{ '%g'|format(lv.total) if lv.total is not none else 'None' }}</td><td class="ours">{{ lv.our_total }}</td><td class="diff">{{ '%g'|format(lv.tgap) ~ ' pt' ~ ('' if lv.tgap == 1 else 's') if lv.tgap is not none else '' }}</td></tr>
+        <tr><td>Score</td><td></td><td class="ours">{{ away }} {{ lv.away_pts }}, {{ home }} {{ lv.home_pts }}</td><td></td></tr>
+      </tbody>
+    </table>
+    {% set ph = (100 * lv.p_home)|round|int %}
+    <div class="winbar">
+      <div class="track"><span style="width: {{ 100 - ph }}%; background: {{ ra.color }}"></span><span style="width: {{ ph }}%; background: {{ rh.color }}; opacity: .55"></span></div>
+      <div class="lbl"><span>{{ away }} wins {{ 100 - ph }}% of the time</span><span>{{ home }} {{ ph }}%</span></div>
+    </div>
+    <div class="record">
+      <h3>How our number has done</h3>
+      <p>On {{ "{:,}".format(test.games) }} games from {{ test.seasons }} that the model never saw, our side of the spread beat the closing line {{ test.spread_win }}% of the time and our side of the total {{ test.total_win }}%. Betting needs {{ test.break_even }}% to break even, so the book's line is the better number. Use ours to see why a game might lean one way, not as a pick.</p>
+    </div>
   </div>
-  <div class="score-row">
-    {% for abbr, r, pts, side in [(away, ra, pred.away_pts, 'a'), (home, rh, pred.home_pts, 'b')] %}
-    <a class="score-team {{ side }}" href="{{ url_for('team', abbr=abbr, season=season) }}">
-      <span class="badge-team" style="--team: {{ r.color }}">{{ abbr }}</span>
-      <span class="nm">{{ r.name }}</span>
-      <span class="rec">{{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}{% if side == 'b' and not neutral %} · home{% endif %}</span>
-    </a>
-    <div class="score {{ 'win' if (side == 'b' and pred.margin > 0) or (side == 'a' and pred.margin < 0) }}">{{ pts }}</div>
-    {% if side == 'a' %}<div class="dash">–</div>{% endif %}
-    {% endfor %}
-  </div>
-  <div class="prob big">
-    <div class="prob-bar"><span class="a" style="width: {{ 100 - ph }}%"></span><span class="b" style="width: {{ ph }}%"></span></div>
-    <div class="prob-lbl"><span><b>{{ 100 - ph }}%</b> {{ away }}</span><span class="faint">chance to win</span><span>{{ home }} <b>{{ ph }}%</b></span></div>
-  </div>
-  <p class="verdict">
-    {% set fav = home if pred.margin > 0 else away %}
-    {% if pred.margin|abs < 1 %}A coin flip.{% else %}<b>{{ TEAMS[fav][0] }}</b> by about {{ pred.margin|abs|round|int }}.{% endif %}
-    {% if game and game.spread_line == game.spread_line %}
-      <span class="faint">Betting line: {% if game.spread_line > 0 %}{{ home }} by {{ game.spread_line }}{% elif game.spread_line < 0 %}{{ away }} by {{ -game.spread_line }}{% else %}even{% endif %}{% if game.total_line == game.total_line %}, total {{ game.total_line }}{% endif %}.</span>
-    {% endif %}
-  </p>
-  <div class="hero-facts">
-    <span class="cond">{{ COND_ICONS.get(condition, '') }} {{ condition }}{% if cond == 'auto' and auto_wx %} · {{ auto_wx.label }}{% endif %}</span>
-    <span class="chip-soft"><b class="tname" style="--t: {{ ra.color }}">{{ away }}</b> better in {{ edges.a }} of {{ rows|length }} key stats, <b class="tname" style="--t: {{ rh.color }}">{{ home }}</b> in {{ edges.b }}</span>
-    {% for g in h2h %}<span class="chip-soft"><span class="res {{ g.result }}">{{ g.result }}</span>{{ away }} {{ g.pf|int }}-{{ g.pa|int }} {{ home }} in week {{ g.week }}</span>{% endfor %}
-  </div>
-</section>
+  <aside class="caveat">
+    <h2>Before you bet</h2>
+    <p><b>Injuries aren't in our number.</b> The book's line usually reflects them. Yellow marks a leading passer, rusher or receiver who is out or doubtful.</p>
+    <div class="inj">
+      {% for t in [away, home] %}
+      <h3>{{ TEAMS[t][0] }}</h3>
+      {% set lst = injuries[t] %}
+      {% if lst is none %}<p class="none">No injury report for this game yet.</p>
+      {% elif not lst %}<p class="none">Nobody listed as out, doubtful or questionable.</p>
+      {% else %}<ul>{% for p in lst %}<li><span class="st {{ p.status }}">{{ p.status }}</span><span class="pos">{{ p.pos }}</span><span>{% if p.key %}<span class="hl">{{ p.name }}</span>{% else %}{{ p.name }}{% endif %}{% if p.role %} <small class="role">{{ p.role|lower }}</small>{% endif %}</span><span class="why">{{ p.injury }}</span></li>{% endfor %}</ul>{% endif %}
+      {% endfor %}
+    </div>
+  </aside>
+</div>
 
-<nav class="ptabs" data-tabs data-alias='{"keys": "matchups"}' aria-label="Matchup sections">
-  <a href="#matchups" data-tab="matchups">Key matchups</a>
+<nav class="ptabs" data-tabs data-alias='{"keys": "matchups"}' aria-label="Matchup sections" style="margin-top:48px">
+  <a href="#matchups" data-tab="matchups">Where it's decided</a>
   <a href="#stats" data-tab="stats">Stat by stat</a>
   <a href="#players" data-tab="players">Players</a>
   <a href="#weather" data-tab="weather">Weather</a>
@@ -63,17 +79,23 @@
 </nav>
 
 <section class="tab-panel" id="tab-matchups">
-  <p class="hint" style="margin:0 0 12px">Each offense against the defense it faces. # is league rank, 1 = best.</p>
-  <div class="grid grid-2">
-    {% for k in keys %}
-    <div class="card key-card">
-      <div class="key-top"><b>{{ k.label }}</b>
-        <span class="tag edge" style="--team: {{ team_color(k.off if k.gap > 0 else k.deff) }}">{{ 'Edge ' ~ k.off ~ ' offense' if k.gap > 0 else ('Edge ' ~ k.deff ~ ' defense' if k.gap < 0 else 'Even') }}</span></div>
-      <div class="key-row"><span>{{ k.off }} offense</span><span class="rank {{ rank_cls(k.off_rank, n_teams) }}">#{{ k.off_rank }}</span></div>
-      <div class="key-row"><span>{{ k.deff }} defense</span><span class="rank {{ rank_cls(k.def_rank, n_teams) }}">#{{ k.def_rank }}</span></div>
+  <p class="hint" style="margin:0 0 16px">Each offense against the defense it faces, ranked among {{ n_teams }} teams. The longer the dark line, the bigger the mismatch.</p>
+  <div class="strips">
+  {% for k in keys %}
+    {% set lo = [k.off_rank, k.def_rank]|min %}{% set hi = [k.off_rank, k.def_rank]|max %}{% set span = n_teams - 1 %}
+    <div class="strip">
+      <h3>{{ k.label }}</h3>
+      <p class="say">{{ k.off }} offense ranks {{ ord(k.off_rank) }}, {{ k.deff }} defense {{ ord(k.def_rank) }}. {% if k.off_rank < k.def_rank %}Edge to the {{ k.off }} offense.{% elif k.off_rank > k.def_rank %}Edge to the {{ k.deff }} defense.{% else %}Even.{% endif %}</p>
+      <div class="line32">
+        <span class="gap" style="left: {{ (lo - 1) / span * 100 }}%; width: {{ (hi - lo) / span * 100 }}%"></span>
+        <span class="pin top" style="left: {{ (k.off_rank - 1) / span * 100 }}%; --c: {{ team_color(k.off) }}">{{ k.off }} offense<i></i></span>
+        <span class="pin bot" style="left: {{ (k.def_rank - 1) / span * 100 }}%; --c: {{ team_color(k.deff) }}"><i></i>{{ k.deff }} defense</span>
+      </div>
+      <div class="ends"><span>Best</span><span>Worst</span></div>
     </div>
-    {% endfor %}
+  {% endfor %}
   </div>
+  <p class="hint" style="margin-top:16px">{{ away }} is better in {{ edges.a }} of {{ rows|length }} key stats, {{ home }} in {{ edges.b }}.{% for g in h2h %} They met in week {{ g.week }}: {{ away }} {{ g.pf|int }}, {{ home }} {{ g.pa|int }}.{% endfor %}</p>
 </section>
 
 <section class="tab-panel" id="tab-stats" hidden>
@@ -137,7 +159,7 @@
   <div class="grid grid-2">
     <div class="card">
       <h2>Game-day weather</h2>
-      <div class="wx-big"><span class="ico">{{ COND_ICONS.get(condition, '🏈') }}</span>
+      <div class="wx-big"><span class="ico">{{ COND_ICONS.get(condition, '') }}</span>
         <div><div class="nm">{{ condition }}</div>
           {% if cond == 'auto' and auto_wx %}<div class="ln">{{ auto_wx.label }}</div><div class="faint small">{{ auto_wx.source }}</div>
           {% elif cond != 'auto' %}<div class="faint small">You picked this condition.</div>
@@ -191,12 +213,12 @@
 const weekly = {{ weekly|tojson }};
 const A = {{ away|tojson }}, B = {{ home|tojson }};
 const colors = { [A]: {{ ra.color|tojson }}, [B]: {{ rh.color|tojson }} };
-// Very dark team colors vanish on the dark background, so lighten them for the lines.
+// Very light team colors vanish on the paper background, so darken them for the lines.
 function visible(hex) {
   const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  if (lum > 0.35) return hex;
-  const mix = c => Math.round(c + (255 - c) * 0.45);
+  if (lum < 0.75) return hex;
+  const mix = c => Math.round(c * 0.6);
   return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
 }
 if (window.Chart) {

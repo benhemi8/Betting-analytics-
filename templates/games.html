@@ -1,80 +1,106 @@
 {% extends "base.html" %}
-{% block title %}Games · Gridiron Analytics{% endblock %}
+{% block title %}{{ week_label(week) if week else 'This week' }} · {{ BRAND }}{% endblock %}
+{% macro thead() %}
+  <thead>
+    <tr><th rowspan="2">Kickoff</th><th rowspan="2">Game</th><th class="grp split" colspan="2">Spread</th><th class="grp split" colspan="2">Total</th><th class="grp split news" rowspan="2">Key players out</th></tr>
+    <tr><th class="num split">Book</th><th class="num">Ours</th><th class="num split">Book</th><th class="num">Ours</th></tr>
+  </thead>
+{% endmacro %}
+{% macro row(c, i) %}
+  {% set g, lv = c.g, c.lv %}
+  {% set scored = g.home_score == g.home_score and g.home_score is not none %}
+  <tr class="{{ 'done' if c.done }}{{ ' has-hl' if c.key_out }}">
+    <td class="t">{% if scored %}Final{% elif c.done %}Score pending{% else %}{{ kickoff(g).split('·')[-1]|replace(' ET', '')|trim }}{% endif %}</td>
+    <td class="game"><a href="{{ url_for('matchup', home=g.home_team, away=g.away_team, season=season) }}">
+      {%- for abbr, r in [(g.away_team, c.away), (g.home_team, c.home)] -%}
+      {% if not loop.first %}<span class="at">at</span>{% endif %}<span class="chip" style="background: {{ team_color(abbr) }}"></span><span class="tm">{{ abbr }}</span>
+      {%- if scored %}<span class="rec final">{{ (g.away_score if loop.first else g.home_score)|int }}</span>{% elif r %}<span class="rec">{{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}</span>{% endif %}
+      {%- endfor %}</a></td>
+    {% if lv %}
+    <td class="num split" data-k="Spread, book">{{ lv.book or '' }}</td>
+    <td class="num ours" data-k="Ours">{{ lv.ours }}</td>
+    <td class="num split" data-k="Total, book">{{ '%g'|format(lv.total) if lv.total is not none else '' }}</td>
+    <td class="num ours" data-k="Ours">{{ lv.our_total }}</td>
+    {% else %}
+    <td class="split" colspan="4"></td>
+    {% endif %}
+    <td class="split news">{% for p in c.key_out %}<span class="hl" style="--i: {{ i + loop.index }}">{{ p.team }} {{ p.pos }} {{ p.name }}</span> <small>{{ p.status|lower }}</small>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+  </tr>
+{% endmacro %}
 {% block content %}
-<section class="hero slim">
+<div class="head">
   <div>
-    <div class="eyebrow">{{ season }} season{% if week %} · {{ week_label(week) }}{% endif %}</div>
-    <h1>Games</h1>
-    <p class="sub">Predicted scores, win chances and kickoff weather for every game. Open one for the full matchup, or <a href="#pick">pick any two teams</a>.</p>
+    <h1>{{ week_label(week) if week else season ~ ' season' }}</h1>
+    {% if left %}
+    <p class="lede"><b>{{ left|length }} game{{ 's' if left|length != 1 }} left.</b>
+      The book's line comes first. Our number sits beside it for reference: on {{ "{:,}".format(test.games) }} past games ({{ test.seasons }}) our spread side won {{ test.spread_win }}% and our total side {{ test.total_win }}%, short of the {{ test.break_even }}% needed to profit.
+      {% if flagged %}Yellow marks a team's leading passer, rusher or receiver listed out or doubtful.{% else %}No leading passer, rusher or receiver is listed out or doubtful this week.{% endif %}</p>
+    {% elif weeks %}
+    <p class="lede">Every game this week has been played.</p>
+    {% else %}
+    <p class="lede">The {{ season }} season is over, so there are no games left. You can still <a href="#pick">look at any two teams</a>.</p>
+    {% endif %}
   </div>
-  {% if weeks %}
-  <div class="tabs week-tabs">
-    {% for w in weeks %}<a class="{{ 'on' if w == week }}" href="{{ url_for('games', season=season, week=w) }}">{{ week_short(w) }}</a>{% endfor %}
+  <div class="head-controls">
+    {% if weeks|length > 1 %}
+    <div class="tabs week-tabs" aria-label="Week">
+      {% for w in weeks %}<a class="{{ 'on' if w == week }}" href="{{ url_for('games', season=season, week=w) }}">{{ week_short(w) }}</a>{% endfor %}
+    </div>
+    {% endif %}
+    {% if flagged %}
+    <div class="tabs" role="group" aria-label="Show">
+      <button class="on" aria-pressed="true" data-show="all">All games</button><button aria-pressed="false" data-show="hl">Key players out</button>
+    </div>
+    {% endif %}
   </div>
-  {% endif %}
-</section>
+</div>
 
-{% if not cards %}
-<div class="card empty">{% if weeks %}Every game this week has been played.{% else %}The {{ season }} season is over, so there are no games left to predict. You can still pick any two teams below.{% endif %}</div>
+{% if left %}
+<table class="slate" id="slate">
+  {{ thead() }}
+  <tbody>
+  {% for day, games in days.items() %}
+    <tr class="dayrow"><th colspan="7">{{ kickoff(games[0].g).split('·')[0]|trim }}</th></tr>
+    {% for c in games %}{{ row(c, loop.index * 3) }}{% endfor %}
+  {% endfor %}
+  </tbody>
+</table>
+<p class="slate-note">Book lines are the consensus line from nflverse. Our line is the predicted score as a spread, using games through week {{ data_week }}. Injury reports are the latest the teams filed. Open a game for the full matchup and every listed injury.</p>
 {% endif %}
 
-<div class="games-grid">
-{% for c in cards %}
-{% set g, p = c.g, c.pred %}
-<article class="card game-card" style="--ta: {{ team_color(g.away_team) }}; --tb: {{ team_color(g.home_team) }}">
-  <div class="game-meta">
-    <span>{{ kickoff(g) }}</span>
-    <span class="faint">{{ g.stadium }}{% if c.neutral %} · neutral site{% endif %}</span>
-  </div>
-  <div class="matchup">
-    {% for abbr, r, side in [(g.away_team, c.away, 'away'), (g.home_team, c.home, 'home')] %}
-    <a class="mu-team" href="{{ url_for('team', abbr=abbr, season=season) }}">
-      <span class="badge-team sm" style="--team: {{ team_color(abbr) }}">{{ abbr }}</span>
-      <span class="mu-name">{{ TEAMS[abbr][0] if abbr in TEAMS else abbr }}{% if side == 'home' and not c.neutral %} <span class="faint">(home)</span>{% endif %}</span>
-      {% if r %}<span class="mu-rec">{{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}</span>{% endif %}
-      {% if p %}<span class="mu-pts {{ 'win' if (side == 'home' and p.margin > 0) or (side == 'away' and p.margin < 0) }}">{{ p.home_pts if side == 'home' else p.away_pts }}</span>{% endif %}
-    </a>
-    {% endfor %}
-  </div>
-  {% if p %}
-  {% set ph = (100 * p.p_home)|round|int %}
-  <div class="prob">
-    <div class="prob-bar"><span class="a" style="width: {{ 100 - ph }}%"></span><span class="b" style="width: {{ ph }}%"></span></div>
-    <div class="prob-lbl"><span>{{ 100 - ph }}%</span><span class="faint">win chance</span><span>{{ ph }}%</span></div>
-  </div>
-  {% endif %}
-  <div class="wx-line"><span class="cond">{{ COND_ICONS.get(c.wx.condition, '') }} {{ c.wx.condition }}</span>
-    <span class="faint">{{ c.wx.label }}</span></div>
-  {% if c.home and c.away %}
-  <table class="compact mini-stats"><tbody>
-    <tr><td class="num">{{ fmt(c.away.off_ppg) }}</td><td class="muted">Points / game</td><td class="num">{{ fmt(c.home.off_ppg) }}</td></tr>
-    <tr><td class="num">{{ fmt(c.away.def_ppg) }}</td><td class="muted">Allowed / game</td><td class="num">{{ fmt(c.home.def_ppg) }}</td></tr>
-    <tr><td class="num"><span class="rank {{ rank_cls(c.away.off_pass_epa_rank) }}">#{{ c.away.off_pass_epa_rank }}</span></td><td class="muted">Passing offense</td><td class="num"><span class="rank {{ rank_cls(c.home.off_pass_epa_rank) }}">#{{ c.home.off_pass_epa_rank }}</span></td></tr>
-    <tr><td class="num"><span class="rank {{ rank_cls(c.away.def_pass_epa_rank) }}">#{{ c.away.def_pass_epa_rank }}</span></td><td class="muted">Pass defense</td><td class="num"><span class="rank {{ rank_cls(c.home.def_pass_epa_rank) }}">#{{ c.home.def_pass_epa_rank }}</span></td></tr>
-  </tbody></table>
-  {% endif %}
-  <div class="game-foot">
-    {% if g.spread_line == g.spread_line and g.spread_line is not none %}
-    <span class="faint">Betting line: {% if g.spread_line > 0 %}{{ g.home_team }} -{{ g.spread_line }}{% elif g.spread_line < 0 %}{{ g.away_team }} -{{ -g.spread_line }}{% else %}even{% endif %}</span>
-    {% endif %}
-    <a class="links" href="{{ url_for('matchup', home=g.home_team, away=g.away_team, season=season) }}">Full matchup →</a>
-  </div>
-</article>
-{% endfor %}
-</div>
-{% if cards %}<p class="hint" style="margin-top:16px">Predictions use games through week {{ data_week }}. Forecasts update every morning; games more than a week out use the stadium's typical weather for that month.</p>{% endif %}
+{% if done %}
+<details class="earlier" {{ 'open' if not left }}>
+  <summary>Earlier this week: {{ done|length }} game{{ 's' if done|length != 1 }} played</summary>
+  <table class="slate">{{ thead() }}<tbody>{% for c in done %}{{ row(c, 0) }}{% endfor %}</tbody></table>
+</details>
+{% endif %}
 
 <section class="section">
   <div class="card pick-card" id="pick">
-    <div><h2>Any two teams</h2><p class="small muted" style="margin:4px 0 0">Predict a matchup that isn't on the schedule and compare the teams stat by stat.</p></div>
-    <form class="cmp-pick" method="get" action="{{ url_for('matchup') }}">
+    <div><h2>Any two teams</h2><p class="hint" style="margin:4px 0 0">Predict a matchup that isn't on the schedule and compare the teams stat by stat.</p></div>
+    <form class="cmp-pick" method="get" action="{{ url_for('matchup') }}" style="margin:0">
       <input type="hidden" name="season" value="{{ season }}">
       <input type="hidden" name="swap" value="1">
       <select class="select" name="away" aria-label="Away team">{% for x, info in TEAMS|dictsort(by='value') %}<option value="{{ x }}">{{ info[0] }}</option>{% endfor %}</select>
       <span class="at">at</span>
       <select class="select" name="home" aria-label="Home team">{% for x, info in TEAMS|dictsort(by='value') %}<option value="{{ x }}" {{ 'selected' if loop.index == 2 }}>{{ info[0] }}</option>{% endfor %}</select>
-      <button class="btn" type="submit">Go</button>
+      <button class="btn" type="submit">Compare</button>
     </form>
   </div>
 </section>
+<script>
+document.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => {
+  const only = b.dataset.show === 'hl';
+  document.querySelectorAll('[data-show]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+  const rows = [...document.querySelectorAll('#slate tbody tr')];
+  let day = null, any = false;
+  const close = () => { if (day) day.hidden = only && !any; };
+  rows.forEach(r => {
+    if (r.classList.contains('dayrow')) { close(); day = r; any = false; return; }
+    const keep = !only || r.classList.contains('has-hl');
+    r.hidden = !keep; any = any || keep;
+  });
+  close();
+}));
+</script>
 {% endblock %}

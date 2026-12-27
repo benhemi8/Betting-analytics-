@@ -3,7 +3,9 @@ import pandas as pd
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 
 import nfl_stats as ns
+import market as mk
 import schedule as sc
+import settings
 
 app = Flask(__name__)
 
@@ -42,11 +44,11 @@ def helpers():
 
     return dict(fmt=fmt, TEAMS=ns.TEAMS, rank_cls=rank_cls, initials=initials, team_color=team_color,
                 COND_ICONS=COND_ICONS, kickoff=sc.kickoff_label, week_label=sc.week_label,
-                week_short=sc.week_short, status=ns.data_status())
+                week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND)
 
 
-COND_ICONS = {"Indoors": "🏟️", "Hot (80°F+)": "☀️", "Mild (41-79°F)": "🌤️", "Cold (40°F or less)": "🥶",
-              "Windy (15+ mph)": "💨", "Rain": "🌧️", "Snow": "🌨️"}
+# Weather conditions are shown as words; the old emoji icons read as decoration.
+COND_ICONS = {}
 
 
 def best_worst(rows):
@@ -61,7 +63,7 @@ def best_worst(rows):
     return best["condition"], worst["condition"]
 
 
-@app.route("/")
+@app.route("/teams")
 def index():
     season, seasons = pick_season()
     t = ns.team_table(season)
@@ -164,6 +166,14 @@ def _side_by_side(season, a, b):
                 top_a=ns.top_performers(season, a), top_b=ns.top_performers(season, b))
 
 
+def _started(g):
+    """True once a game has a score, or its day has passed (scores arrive with the next morning's refresh)."""
+    if not pd.isna(g["home_score"]):
+        return True
+    today = pd.Timestamp.now(tz="America/New_York").strftime("%Y-%m-%d")
+    return str(g.get("gameday", "")) < today
+
+
 def _game_card(season, g):
     wx = sc.game_weather(g)
     neutral = g.get("location") == "Neutral"
@@ -171,25 +181,100 @@ def _game_card(season, g):
     t = ns.team_table(season)
     if g["home_team"] in t.index and g["away_team"] in t.index:
         pred = sc.predict(season, g["home_team"], g["away_team"], wx["condition"], neutral)
-    return dict(g=g, wx=wx, pred=pred, neutral=neutral,
+    return dict(g=g, wx=wx, pred=pred, neutral=neutral, lv=line_view(g, pred), done=_started(g),
                 home=t.loc[g["home_team"]].to_dict() if g["home_team"] in t.index else None,
                 away=t.loc[g["away_team"]].to_dict() if g["away_team"] in t.index else None)
 
 
+def _fmt_spread(team, line):
+    """'KC -3', 'SF +2.5' or 'KC PK' from one team's point of view (line < 0 means that team gives points)."""
+    if line == 0:
+        return f"{team} PK"
+    return f"{team} {'+' if line > 0 else '-'}{abs(line):g}"
+
+
+def line_view(g, pred):
+    """The book's spread and total next to ours.
+
+    Our numbers come from the predicted score as shown (whole points), so the score, our line and the
+    gap to the book always agree on the page. We show no "side" to bet: in testing the model did not beat
+    the closing line (see settings.MODEL_TEST).
+    """
+    if not pred:
+        return None
+    hp, ap = int(pred["home_pts"]), int(pred["away_pts"])
+    home, away = g["home_team"], g["away_team"]
+    ours_margin = hp - ap  # home minus away
+    out = dict(home_pts=hp, away_pts=ap, p_home=pred["p_home"],
+               ours=_fmt_spread(home if ours_margin > 0 else away, -abs(ours_margin)) if ours_margin else "Even",
+               our_total=hp + ap, book=None, total=None, gap=None, tgap=None)
+    spread, total = g.get("spread_line"), g.get("total_line")
+    if spread is not None and spread == spread:  # NaN check
+        out["book"] = _fmt_spread(home if spread > 0 else away, -abs(spread)) if spread else "PK"
+        out["gap"] = abs(ours_margin - spread)
+    if total is not None and total == total:
+        out["total"] = total
+        out["tgap"] = abs(out["our_total"] - total)
+    return out
+
+
+def key_players(season, team):
+    """A team's leading passer, rusher and receiver this season, as {gsis id: role}."""
+    top = ns.top_performers(season, team)
+    out = {}
+    for group, id_key, role in (("passers", "passer_player_id", "Leading passer"),
+                                ("rushers", "rusher_player_id", "Leading rusher"),
+                                ("receivers", "receiver_player_id", "Leading receiver")):
+        rows = top.get(group) or []
+        if rows and rows[0].get(id_key):
+            out.setdefault(rows[0][id_key], role)
+    return out
+
+
+def injury_list(season, team, week):
+    """Players listed Out, Doubtful or Questionable for a week (None if that week has no report yet).
+
+    Each player carries key=True when they are one of the team's leading passer, rusher or receiver
+    and their status is in settings.KEY_INJURY_STATUSES.
+    """
+    if mk.team_injuries(team, season, week, statuses=None).empty:
+        return None
+    keys = key_players(season, team)
+    rows = []
+    for r in mk.team_injuries(team, season, week).itertuples():
+        role = keys.get(r.gsis_id)
+        rows.append(dict(name=r.full_name, pos=r.position, status=r.report_status, role=role,
+                         key=bool(role) and r.report_status in settings.KEY_INJURY_STATUSES,
+                         injury=r.report_primary_injury if isinstance(r.report_primary_injury, str) else ""))
+    return rows
+
+
 @app.route("/games")
+@app.route("/")
 def games():
     season, seasons = pick_season()
     weeks = sc.upcoming_weeks(season)
     common = dict(season=season, seasons=seasons, data_week=ns.last_week(season), active="games")
     if not weeks:
-        return render_template("games.html", weeks=[], cards=[], week=None, **common)
+        return render_template("games.html", weeks=[], cards=[], days={}, left=[], done=[], flagged=[], week=None,
+                           test=settings.MODEL_TEST, **common)
     try:
         week = int(request.args.get("week", weeks[0]))
     except ValueError:
         week = weeks[0]
     week = week if week in weeks else weeks[0]
-    cards = [_game_card(season, g) for g in sc.week_games(season, week) if pd.isna(g["home_score"])]
-    return render_template("games.html", weeks=weeks[:6], week=week, cards=cards, **common)
+    cards = [_game_card(season, g) for g in sc.week_games(season, week)]
+    for c in cards:  # key players out or doubtful, for the yellow marks
+        c["key_out"] = [] if c["done"] else [
+            dict(p, team=t) for t in (c["g"]["away_team"], c["g"]["home_team"])
+            for p in (injury_list(season, t, week) or []) if p["key"]]
+    left = [c for c in cards if not c["done"]]
+    days = {}
+    for c in left:
+        days.setdefault(c["g"]["gameday"], []).append(c)
+    return render_template("games.html", weeks=weeks[:6], week=week, cards=cards, days=days, left=left,
+                           done=[c for c in cards if c["done"]], flagged=[c for c in left if c["key_out"]],
+                           test=settings.MODEL_TEST, **common)
 
 
 @app.route("/upcoming")
@@ -230,7 +315,11 @@ def matchup():
                            auto_wx=auto_wx, cond=cond, condition=condition, conditions=CONDITION_CHOICES,
                            pred=pred, rh=t.loc[home].to_dict(), ra=t.loc[away].to_dict(),
                            keys=sc.matchup_keys(season, home, away), n_teams=len(t), neutral=neutral,
-                           week=ns.last_week(season), active="games", **_side_by_side(season, away, home))
+                           week=ns.last_week(season), active="games", **_side_by_side(season, away, home),
+                           lv=line_view(game or dict(home_team=home, away_team=away), pred),
+                           test=settings.MODEL_TEST,
+                           injuries={x: injury_list(season, x, int(game["week"]) if game else None) for x in (away, home)})
+
 
 
 @app.route("/predict")

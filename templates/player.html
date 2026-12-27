@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ p.name }} · Gridiron Analytics{% endblock %}
+{% block title %}{{ p.name }} · {{ BRAND }}{% endblock %}
 {% block content %}
 <div style="--team: {{ team_color(p.team) }}">
 <section class="team-hero">
@@ -50,7 +50,7 @@
   <div class="cond-grid">
     {% for r in weather %}
     <div class="cond-card">
-      <div class="top"><span class="ico">{{ COND_ICONS.get(r.condition, '🏈') }}</span></div>
+      <div class="top"><span class="ico">{{ COND_ICONS.get(r.condition, '') }}</span></div>
       <div class="nm">{{ r.condition }}</div>
       <div class="rec">{{ fmt(r.yds, '{:.0f}') }} <span class="faint" style="font-size:.8rem;font-weight:600">yds/g</span></div>
       <div class="ln">{{ fmt(r.tds, '{:.1f}') }} TD per game</div>
@@ -89,7 +89,7 @@
 <script>
 const log = {{ log|tojson }};
 if (window.Chart) {
-  const sets = [['pass_yds', 'Passing', '#5b8cff'], ['rush_yds', 'Rushing', '#34d399'], ['rec_yds', 'Receiving', '#fbbf24']]
+  const sets = [['pass_yds', 'Passing', '#17221e'], ['rush_yds', 'Rushing', '#1d6b47'], ['rec_yds', 'Receiving', '#b08a00']]
     .filter(([k]) => log.some(g => g[k] > 0))
     .map(([k, label, color]) => ({ label, data: log.map(g => g[k]), backgroundColor: color, borderRadius: 6, maxBarThickness: 44 }));
   new Chart(document.getElementById('ydsChart'), {

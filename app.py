@@ -1,5 +1,7 @@
 """NFL Team Analytics - Flask app (PythonAnywhere-ready)."""
 import functools
+import hashlib
+import os
 
 import pandas as pd
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
@@ -11,6 +13,26 @@ import schedule as sc
 import settings
 
 app = Flask(__name__)
+
+
+@functools.lru_cache(maxsize=None)
+def _static_version(filename):
+    """Short hash of a static file's contents, worked out once per app start."""
+    try:
+        with open(os.path.join(app.static_folder, filename), "rb") as f:
+            return hashlib.sha1(f.read()).hexdigest()[:10]
+    except OSError:
+        return None
+
+
+@app.url_defaults
+def _add_static_version(endpoint, values):
+    """Static links carry ?v=<hash>, so a phone fetches a changed stylesheet or script at once
+    instead of reusing the copy it cached before a release."""
+    if endpoint == "static" and "v" not in values:
+        version = _static_version(values.get("filename", ""))
+        if version:
+            values["v"] = version
 
 
 def pick_season():

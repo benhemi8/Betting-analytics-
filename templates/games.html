@@ -34,7 +34,11 @@
     {% if left %}
     <p class="lede"><b>{{ left|length }} game{{ 's' if left|length != 1 }} left.</b>
       The book's line comes first. Our number sits beside it for reference: on {{ "{:,}".format(test.games) }} past games ({{ test.seasons }}) our spread side won {{ test.spread_win }}% and our total side {{ test.total_win }}%, short of the {{ test.break_even }}% needed to profit.
-      {% if flagged %}Yellow marks a team's leading passer, rusher or receiver listed out or doubtful.{% else %}No leading passer, rusher or receiver is listed out or doubtful this week.{% endif %}</p>
+      {% if missing.injuries %}Injury reports haven't been downloaded yet, so key players out can't be marked.
+      {% elif not reports_out %}{{ week_label(week) }} injury reports aren't out yet. Teams file them during game week, and yellow will mark any leading passer, rusher or receiver listed out or doubtful.
+      {% elif flagged %}Yellow marks a team's leading passer, rusher or receiver listed out or doubtful.
+      {% else %}No leading passer, rusher or receiver is listed out or doubtful this week.{% endif %}</p>
+    {% if missing.lines %}<p class="notice">Betting lines haven't been downloaded yet, so the book's line and our number are blank. They appear after the next daily refresh (or run <code>python update_data.py</code>).</p>{% endif %}
     {% elif weeks %}
     <p class="lede">Every game this week has been played.</p>
     {% else %}
@@ -65,7 +69,7 @@
   {% endfor %}
   </tbody>
 </table>
-<p class="slate-note">Book lines are the consensus line from nflverse. Our line is the predicted score as a spread, using games through week {{ data_week }}. Injury reports are the latest the teams filed. Open a game for the full matchup and every listed injury.</p>
+<p class="slate-note">Book lines are the consensus line from nflverse. Our line is the predicted score as a spread, using games through week {{ data_week }}. Injury reports are the teams' official reports for this week's games. Open a game for the full matchup and every listed injury.</p>
 {% endif %}
 
 {% if done %}

@@ -39,8 +39,15 @@ def _result(f, spread_line, total_line):
                 total_line=total_line if pd.notna(total_line) else None)
 
 
+def available():
+    """False until the daily refresh has written the closing-lines file the model reads."""
+    return os.path.exists(os.path.join(DATA_DIR, "lines_history.csv.gz"))
+
+
 @functools.lru_cache(maxsize=8)
 def _week(stamp, season, week):
+    if not available():
+        return {}
     games, _ = _inputs(stamp)
     wk = games[(games["season"] == season) & (games["week"] == week)]
     if wk.empty:
@@ -59,7 +66,12 @@ def week(season, week):
 
 
 def game(season, home, away, week=None, neutral=False):
-    """Our number for one game: the scheduled game when week is given, otherwise a what-if as of today."""
+    """Our number for one game: the scheduled game when week is given, otherwise a what-if as of today.
+
+    None when the lines file hasn't been downloaded yet.
+    """
+    if not available():
+        return None
     home, away = lm.TEAM_FIX.get(home, home), lm.TEAM_FIX.get(away, away)
     if week is not None:
         found = _week(_stamp(), int(season), int(week)).get((away, home))
@@ -88,6 +100,8 @@ _GROUPS = {
 
 def explain(result):
     """How much each group of inputs adds to our margin (home minus away) and total, in points."""
+    if not result:
+        return None
     w = lm.weights()
     f = result["features"]
     out = {}

@@ -33,6 +33,9 @@
 <div class="number">
   <div>
     <h2>The number</h2>
+    {% if not lv %}
+    <p class="notice">Betting lines haven't been downloaded yet, so the book's line and our number can't be shown. They appear after the next daily refresh (or run <code>python update_data.py</code>).</p>
+    {% else %}
     <table class="book">
       <thead><tr><th></th><th>Book</th><th>Ours</th><th>Difference</th></tr></thead>
       <tbody>
@@ -50,6 +53,7 @@
       <h3>How our number has done</h3>
       <p>On {{ "{:,}".format(test.games) }} games from {{ test.seasons }} that the model never saw, our side of the spread beat the closing line {{ test.spread_win }}% of the time and our side of the total {{ test.total_win }}%. Betting needs {{ test.break_even }}% to break even, so the book's line is the better number. Use ours to see why a game might lean one way, not as a pick.</p>
     </div>
+    {% endif %}
   </div>
   <aside class="caveat">
     <h2>Before you bet</h2>
@@ -58,7 +62,8 @@
       {% for t in [away, home] %}
       <h3>{{ TEAMS[t][0] }}</h3>
       {% set lst = injuries[t] %}
-      {% if lst is none %}<p class="none">No injury report for this game yet.</p>
+      {% if missing.injuries %}<p class="none">Injury reports haven't been downloaded yet.</p>
+      {% elif lst is none %}<p class="none">{% if game %}{{ week_label(game.week) }} injury report isn't out yet.{% else %}These teams aren't scheduled to play, so there's no injury report for this matchup.{% endif %}</p>
       {% elif not lst %}<p class="none">Nobody listed as out, doubtful or questionable.</p>
       {% else %}<ul>{% for p in lst %}<li><span class="st {{ p.status }}">{{ p.status }}</span><span class="pos">{{ p.pos }}</span><span>{% if p.key %}<span class="hl">{{ p.name }}</span>{% else %}{{ p.name }}{% endif %}{% if p.role %} <small class="role">{{ p.role|lower }}</small>{% endif %}</span><span class="why">{{ p.injury }}</span></li>{% endfor %}</ul>{% endif %}
       {% endfor %}
@@ -181,6 +186,7 @@
   <div class="grid grid-2">
     <div class="card">
       <h2>What moves our number</h2>
+      {% if explain %}
       <p class="hint" style="margin-top:0">Points each part adds. Margin is {{ home }} minus {{ away }}.</p>
       <table class="compact"><thead><tr><th></th><th class="num">Margin</th><th class="num">Total</th></tr></thead><tbody>
         {% set m, tt = explain.margin, explain.total %}
@@ -193,6 +199,7 @@
         <tr><td>Division game</td><td class="num">{{ '%+.1f'|format(m[5][1]) }}</td><td class="num">{{ '%+.1f'|format(tt[5][1]) }}</td></tr>
         <tr class="total"><td><b>Our number</b></td><td class="num"><b>{{ '%+.1f'|format(pred.margin) }}</b></td><td class="num"><b>{{ '%.1f'|format(pred.total) }}</b></td></tr>
       </tbody></table>
+      {% else %}<p class="hint">Shows once betting lines have been downloaded.</p>{% endif %}
     </div>
     <div class="card">
       <h2>What it knows</h2>

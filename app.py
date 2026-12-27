@@ -1,4 +1,6 @@
 """NFL Team Analytics - Flask app (PythonAnywhere-ready)."""
+import functools
+
 import pandas as pd
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 
@@ -223,8 +225,22 @@ def line_view(g, pred):
     return out
 
 
+def _missing_files():
+    """Data files the betting pages need that the daily refresh hasn't written yet."""
+    return dict(lines=mk.lines().empty, injuries=mk.injuries().empty)
+
+
 def key_players(season, team):
-    """A team's leading passer, rusher and receiver this season, as {gsis id: role}."""
+    """A team's leading passer, rusher and receiver this season, as {gsis id: role}.
+
+    Cached until the play-by-play files change, because top_performers is slow and This week needs
+    it for every team on every load.
+    """
+    return dict(_key_players(season, team, our._stamp()))
+
+
+@functools.lru_cache(maxsize=128)
+def _key_players(season, team, _stamp):
     top = ns.top_performers(season, team)
     out = {}
     for group, id_key, role in (("passers", "passer_player_id", "Leading passer"),
@@ -233,7 +249,7 @@ def key_players(season, team):
         rows = top.get(group) or []
         if rows and rows[0].get(id_key):
             out.setdefault(rows[0][id_key], role)
-    return out
+    return tuple(out.items())
 
 
 def injury_list(season, team, week):
@@ -262,24 +278,29 @@ def games():
     common = dict(season=season, seasons=seasons, data_week=ns.last_week(season), active="games")
     if not weeks:
         return render_template("games.html", weeks=[], cards=[], days={}, left=[], done=[], flagged=[], week=None,
-                           test=settings.MODEL_TEST, **common)
+                           reports_out=False, missing=_missing_files(), test=settings.MODEL_TEST, **common)
     try:
         week = int(request.args.get("week", weeks[0]))
     except ValueError:
         week = weeks[0]
     week = week if week in weeks else weeks[0]
     cards = [_game_card(season, g) for g in sc.week_games(season, week)]
+    reports = {}  # team -> injury list for this week, or None when that team has no report yet
     for c in cards:  # key players out or doubtful, for the yellow marks
-        c["key_out"] = [] if c["done"] else [
-            dict(p, team=t) for t in (c["g"]["away_team"], c["g"]["home_team"])
-            for p in (injury_list(season, t, week) or []) if p["key"]]
+        c["key_out"] = []
+        if c["done"]:
+            continue
+        for t in (c["g"]["away_team"], c["g"]["home_team"]):
+            reports[t] = injury_list(season, t, week)
+            c["key_out"] += [dict(p, team=t) for p in (reports[t] or []) if p["key"]]
     left = [c for c in cards if not c["done"]]
     days = {}
     for c in left:
         days.setdefault(c["g"]["gameday"], []).append(c)
     return render_template("games.html", weeks=weeks[:6], week=week, cards=cards, days=days, left=left,
                            done=[c for c in cards if c["done"]], flagged=[c for c in left if c["key_out"]],
-                           test=settings.MODEL_TEST, **common)
+                           reports_out=any(r is not None for r in reports.values()),
+                           missing=_missing_files(), test=settings.MODEL_TEST, **common)
 
 
 @app.route("/upcoming")
@@ -323,7 +344,7 @@ def matchup():
                            week=ns.last_week(season), active="games", **_side_by_side(season, away, home),
                            lv=line_view(game or dict(home_team=home, away_team=away), pred),
                            explain=our.explain(pred),
-                           test=settings.MODEL_TEST,
+                           test=settings.MODEL_TEST, missing=_missing_files(),
                            injuries={x: injury_list(season, x, int(game["week"]) if game else None) for x in (away, home)})
 
 

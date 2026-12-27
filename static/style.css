@@ -820,3 +820,17 @@ section.block { margin-top: 48px; }
   .slate td.news:empty { display: none; }
 }
 .slate td.news small { margin-left: 6px; } .inj .hl + .role, .inj .role { margin-left: 6px; }
+
+/* QA fixes: notices, phone tabs, injury rows */
+.notice { background: var(--sheet); border: 1px dashed var(--pencil); padding: 12px 14px; color: var(--ink); max-width: 70ch; margin: 14px 0 0; }
+.notice code { font-size: 0.9em; }
+.inj li { display: grid; grid-template-columns: 92px 34px minmax(0, 1fr) auto; gap: 0 10px; align-items: baseline; }
+.inj li > span:nth-child(3) { min-width: 0; overflow-wrap: anywhere; }
+.inj .why { white-space: nowrap; }
+@media (max-width: 760px) {
+  .ptabs { flex-wrap: wrap; overflow: visible; gap: 8px 18px; }
+  .ptabs a { font-size: 0.95rem; }
+  .inj li { grid-template-columns: 88px 30px minmax(0, 1fr) auto; gap: 0 8px; font-size: 0.9rem; flex-wrap: nowrap; }
+  .inj .st { width: auto; }
+  .inj .why { font-size: 0.82rem; }
+}

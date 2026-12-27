@@ -92,8 +92,8 @@ If you rename the web app, update the `WSGI=` line at the top of `refresh.sh`.
 
 ## Visit counter (private)
 The site keeps running totals of page views per day (Eastern), by page and by where visitors came from, in
-`data/visits.sqlite3`. It stores no IP addresses, cookies, user agents or full referring links, uses no outside
-service, and shows nothing on the site. Crawlers, link previews and our own release checks aren't counted.
+`~/nfl-app-state/visits.sqlite3`, next to the app folder rather than in it. It stores no IP addresses, cookies,
+user agents or full referring links, uses no outside service, and shows nothing on the site. Crawlers, link previews and our own release checks aren't counted.
 Read it in a PythonAnywhere console:
 ```
 cd ~/nfl-app && python3.13 visits.py            # last 7 days; --days 30, or --json for reports
@@ -101,8 +101,8 @@ cd ~/nfl-app && python3.13 visits.py            # last 7 days; --days 30, or --j
 "Entries" are views that didn't come from one of our own pages, so they're roughly visits. To see exactly what a
 TikTok post brings in, link to it as `https://nflapp-benjimeier.pythonanywhere.com/?utm_source=tiktok`; visits
 from TikTok without the tag still show as `tiktok` when the app passes the referring site along.
-Releases carry the file over with the rest of `data/`. A rollback puts back the data from before the release, so
-visits counted since then are dropped.
+Because the file is outside `~/nfl-app`, releases and rollbacks never move or reset it. Sources are limited to a
+known list (tiktok, instagram, google, ...) plus `direct`, `internal` and `other`.
 
 ## How the numbers work
 - **Weaknesses** are categories where the team ranks in the bottom third of the league

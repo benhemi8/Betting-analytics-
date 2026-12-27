@@ -10,8 +10,10 @@ on the site. Read the numbers from a console:
 
 Source is the utm_source tag when a link carries one (?utm_source=tiktok), otherwise the site the
 visitor clicked through from (tiktok, google, instagram, ...), "direct" when there is none, and
-"internal" for clicks from one of our own pages. Entries are views that did not come from our own
-pages, so they are roughly the number of visits.
+"internal" for clicks from one of our own pages, and "other" for anything not on the known list
+(KNOWN_SOURCES). Entries are views that did not come from our own pages, so they are roughly visits.
+
+The file lives in nfl-app-state/ next to the app folder, so releases and rollbacks don't touch it.
 """
 import argparse
 import datetime
@@ -23,8 +25,12 @@ import sys
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-DB_PATH = os.environ.get("VISITS_DB") or os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "data", "visits.sqlite3")
+# Kept outside the app folder (next to it, in nfl-app-state/), because releases and rollbacks swap the
+# whole app folder, data/ included. On PythonAnywhere this is /home/benjimeier/nfl-app-state/visits.sqlite3.
+# The app and its release copy (nfl-app-next) sit in the same parent folder, so both use the same file.
+STATE_DIR = os.environ.get("NFL_APP_STATE") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "nfl-app-state")
+DB_PATH = os.environ.get("VISITS_DB") or os.path.join(STATE_DIR, "visits.sqlite3")
 TZ = ZoneInfo("America/New_York")  # days run midnight to midnight Eastern
 
 # Referring sites folded into one name. Anything else is kept as its bare host name.
@@ -35,6 +41,12 @@ SOURCE_NAMES = {
     "linkedin.com": "linkedin", "lnkd.in": "linkedin", "discord.com": "discord", "discord.gg": "discord",
 }
 SEARCH_ENGINES = ("google", "bing", "duckduckgo", "yahoo", "ecosia", "brave")
+# The only source names ever stored, besides direct, internal and other. A utm_source tag or referring
+# site that isn't one of these is stored as "other", so free text from a link never lands in the file.
+KNOWN_SOURCES = frozenset(SOURCE_NAMES.values()) | frozenset(SEARCH_ENGINES)
+# How long a page waits for the counter file if something else has it locked. Past this the view is
+# skipped rather than slowing the page down.
+PAGE_LOCK_WAIT = 0.2
 # Requests that aren't people: crawlers, link previews, our own release checks and warm-ups.
 NOT_A_PERSON = re.compile(r"bot|crawl|spider|slurp|preview|facebookexternalhit|curl|wget|python-requests|"
                           r"werkzeug|httpx|go-http|headless|uptime|monitor", re.I)
@@ -44,10 +56,10 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS views (
     PRIMARY KEY (day, page, source))"""
 
 
-def _connect(path=None):
+def _connect(path=None, timeout=5):
     path = path or DB_PATH
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    con = sqlite3.connect(path, timeout=2)
+    con = sqlite3.connect(path, timeout=timeout)
     con.execute(_SCHEMA)
     return con
 
@@ -59,7 +71,8 @@ def _clean(text, limit=40):
 def source_of(utm_source, referrer, own_host):
     """Where a view came from, as a short name. Never the full referring URL."""
     if utm_source and _clean(utm_source):
-        return _clean(utm_source)
+        tag = _clean(utm_source)
+        return tag if tag in KNOWN_SOURCES else "other"
     if not referrer:
         return "direct"
     host = (urlsplit(referrer).hostname or "").lower()
@@ -76,7 +89,7 @@ def source_of(utm_source, referrer, own_host):
     for engine in SEARCH_ENGINES:
         if engine in parts:
             return engine
-    return _clean(host, 60) or "other"
+    return "other"
 
 
 def is_person(user_agent):
@@ -87,13 +100,13 @@ def record(page, source, when=None, path=None):
     """Add one view. Errors are swallowed: counting must never break a page."""
     day = (when or datetime.datetime.now(TZ)).astimezone(TZ).date().isoformat()
     try:
-        con = _connect(path)
+        con = _connect(path, timeout=PAGE_LOCK_WAIT)
         with con:
             con.execute("INSERT INTO views (day, page, source, views) VALUES (?, ?, ?, 1) "
                         "ON CONFLICT (day, page, source) DO UPDATE SET views = views + 1",
                         (day, page[:120], source[:60]))
         con.close()
-    except sqlite3.Error:
+    except (sqlite3.Error, OSError):  # locked, unwritable or damaged file: skip this view
         pass
 
 

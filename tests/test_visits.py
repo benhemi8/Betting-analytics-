@@ -21,7 +21,9 @@ BROWSER = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/60
     (None, "https://www.google.co.uk/", "google"),
     (None, "https://duckduckgo.com/", "duckduckgo"),
     (None, "https://site.test/games", "internal"),
-    (None, "https://news.example.org/story?id=5", "news.example.org"),
+    (None, "https://news.example.org/story?id=5", "other"),   # unknown sites aren't stored by name
+    ("john.smith@gmail.com", None, "other"),                  # nor is free text in a utm tag
+    ("newsletter", None, "other"),
 ])
 def test_source_of(utm, ref, expected):
     assert visits.source_of(utm, ref, "site.test") == expected
@@ -99,3 +101,27 @@ def test_broken_database_never_breaks_a_page(counted_app, monkeypatch, tmp_path)
     (tmp_path / "dir").mkdir()
     monkeypatch.setattr(visits, "DB_PATH", str(tmp_path / "dir"))  # a folder, so sqlite can't open it
     assert client.get("/", headers={"User-Agent": BROWSER}).status_code == 200
+
+
+def test_default_file_is_outside_the_app_folder():
+    """Releases and rollbacks swap the whole app folder, so the counts must live beside it."""
+    import os
+    app_dir = os.path.dirname(os.path.abspath(visits.__file__))
+    assert not os.path.abspath(visits.DB_PATH).startswith(app_dir + os.sep)
+    assert os.path.basename(os.path.dirname(visits.DB_PATH)) == "nfl-app-state"
+
+
+def test_locked_file_is_skipped_quickly(counted_app):
+    import time
+    client, db = counted_app
+    client.get("/", headers={"User-Agent": BROWSER})        # creates the file
+    holder = sqlite3.connect(db)
+    holder.execute("BEGIN EXCLUSIVE")                        # someone else is writing
+    try:
+        t = time.perf_counter()
+        assert client.get("/", headers={"User-Agent": BROWSER}).status_code == 200
+        assert time.perf_counter() - t < 0.6
+    finally:
+        holder.rollback()
+        holder.close()
+    assert visits.summary(days=1)["views_by_page"] == {"/": 1}  # the locked view was skipped

@@ -455,19 +455,37 @@ def _rounding_notes(r):
     return notes
 
 
-@app.route("/record")
-def record():
-    season, seasons = pick_season()
+RECORD_NEEDS = {"game_id", "week", "kickoff_utc", "saved_utc", "home", "away"}
+
+
+def _read_record():
+    """The live file as (frame, rows, old-line rows, summary). Raises if the file is damaged."""
+    if os.path.exists(tr.PATH):
+        missing = RECORD_NEEDS - set(pd.read_csv(tr.PATH, nrows=0).columns)
+        if missing:
+            raise ValueError(f"track record file lacks {sorted(missing)}")
     d = tr.load()
-    now = pd.Timestamp.now(tz="UTC")
     rows, old_rows = [], []
     if len(d):
-        d = d.sort_values(["kickoff_utc", "game_id"])
+        d = d.sort_values(["kickoff_utc", "game_id"], na_position="last")
         old_s, old_t = tr.stale_line(d, "spread"), tr.stale_line(d, "total")
         for i, r in d.iterrows():
             row = _record_row(r, old_s[i], old_t[i])
             (old_rows if row["old_spread"] or row["old_total"] else rows).append(row)
-    summ = tr.summary(d) if len(d) else None
+    return d, rows, old_rows, (tr.summary(d) if len(d) else None)
+
+
+@app.route("/record")
+def record():
+    season, seasons = pick_season()
+    now = pd.Timestamp.now(tz="UTC")
+    try:
+        d, rows, old_rows, summ = _read_record()
+    except Exception:  # a damaged or half-written file: say so rather than fail the page
+        app.logger.exception("track record file can't be read")
+        return render_template("record.html", season=season, seasons=seasons, active="record", read_error=True,
+                               test=settings.MODEL_TEST, saved=0, graded=0, weeks={}, old_rows=[], summ=None,
+                               first=None, coin={})
     graded = max(summ["spread"]["graded"], summ["total"]["graded"]) if summ else 0
     weeks = {}
     for r in rows:

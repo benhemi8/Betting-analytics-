@@ -18,7 +18,7 @@
     {% if label %}<tr class="dayrow"><th colspan="9">{{ label }}</th></tr>{% endif %}
     {% for r in rows %}
     <tr class="{{ 'done' if r.graded }}">
-      <td class="t">{{ r.kickoff }}</td>
+      <td class="t">{{ r.kickoff or "Kickoff not listed" }}</td>
       <td class="game"><a href="{{ url_for('matchup', home=r.home, away=r.away, season=season) }}">
         <span class="chip" style="background: {{ team_color(r.away) }}"></span><span class="tm">{{ r.away }}</span>{% if r.final %}<span class="rec final">{{ ((r.final[1] - r.final[0]) / 2)|int }}</span>{% endif %}<span class="at">at</span><span class="chip" style="background: {{ team_color(r.home) }}"></span><span class="tm">{{ r.home }}</span>{% if r.final %}<span class="rec final">{{ ((r.final[1] + r.final[0]) / 2)|int }}</span>{% endif %}</a></td>
       <td class="num split" data-k="Spread, book">{{ r.book or 'No line yet' }}</td>
@@ -68,11 +68,13 @@
 
 <section class="section rec-live">
   <h2>Live record</h2>
-  {% if not saved %}
+  {% if read_error %}
+  <p class="notice">The track record file can't be read right now, so the live record isn't shown. The saved games are safe in the file; this page shows them again once it can read it.</p>
+  {% elif not saved %}
   <p class="notice">No games have been saved yet. The daily refresh saves every upcoming game's line and our number, so the first ones appear here after its next run.</p>
   {% else %}
   {% if not graded %}
-  <p class="notice rec-empty"><b>No games graded yet.</b> {{ saved }} game{{ 's are' if saved != 1 else ' is' }} saved. The first game kicks off {{ first.kickoff }} ET. Games are graded in the next morning's refresh, {% if first.passed %}so the first results show after the next one runs.{% else %}so the first results should be here by {{ first.run.strftime('%A, %B %-d at %-I %p') }} ET.{% endif %}</p>
+  <p class="notice rec-empty"><b>No games graded yet.</b> {{ saved }} game{{ 's are' if saved != 1 else ' is' }} saved. {% if first %}The first game kicks off {{ first.kickoff }} ET. {% endif %}Games are graded in the next morning's refresh, {% if not first or first.passed %}so the first results show after the next one runs.{% else %}so the first results should be here by {{ first.run.strftime('%A, %B %-d at %-I %p') }} ET.{% endif %}</p>
   {% endif %}
   <div class="tallies">
     {{ tally(summ.spread, 'spread', 'Spreads') }}
@@ -101,7 +103,7 @@
 </section>
 {% endif %}
 
-{% if saved %}
+{% if saved and not read_error %}
 <section class="section">
   <h2>Saved on old lines</h2>
   {% if old_rows %}

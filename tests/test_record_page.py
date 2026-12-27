@@ -65,3 +65,47 @@ def test_rounded_tie_with_a_saved_side_gets_a_note(page):
                      total=52.5, our_total=53.05, spread_pick="away")])
     assert "Our spread was just under the line before rounding." in html
     assert "Our total was" not in html
+
+
+# A damaged file must never take the page down (QA, PR 17).
+CANT_READ = "can't be read right now"
+
+
+@pytest.fixture
+def raw(tmp_path, monkeypatch):
+    path = tmp_path / "track_record.csv"
+    monkeypatch.setattr(tr, "PATH", str(path))
+    client = webapp.app.test_client()
+
+    def get(content):
+        path.write_bytes(content if isinstance(content, bytes) else content.encode())
+        r = client.get("/record")
+        assert r.status_code == 200
+        return r.data.decode()
+    return get
+
+
+def test_garbage_bytes(raw):
+    assert CANT_READ in raw(bytes(range(256)) * 4)
+
+
+def test_empty_file(raw):
+    assert CANT_READ in raw(b"")
+
+
+def test_missing_columns(raw):
+    assert CANT_READ in raw("game_id,week\n2026_16_SF_KC,16\n")
+
+
+def test_text_where_a_number_belongs(raw):
+    good = pd.DataFrame([row("2026_16_SF_KC", "2026-12-27T21:25:00Z")]).reindex(columns=tr.COLUMNS)
+    good["week"] = "2026-12-27"
+    assert CANT_READ in raw(good.to_csv(index=False))
+
+
+def test_blank_kickoff_has_no_first_game(raw):
+    blank = pd.DataFrame([row("2026_16_SF_KC", None)]).reindex(columns=tr.COLUMNS)
+    html = raw(blank.to_csv(index=False))
+    assert CANT_READ not in html
+    assert "No games graded yet" in html and "The first game kicks off" not in html
+    assert "Kickoff not listed" in html

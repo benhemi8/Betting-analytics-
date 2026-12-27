@@ -807,7 +807,6 @@ section.block { margin-top: 48px; }
 .slate th.news { text-align: left; vertical-align: bottom; padding-bottom: 7px; }
 .slate td.news { font-size: 0.95rem; line-height: 1.7; min-width: 220px; }
 .slate td.news small { color: var(--pencil); font-size: 0.8rem; }
-.book td.diff { font-variation-settings: normal; font-size: 1rem; font-weight: 400; color: var(--pencil); }
 .record { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 14px; }
 .record h3 { margin: 0 0 4px; }
 .record p { margin: 0; color: var(--pencil); max-width: 62ch; }
@@ -840,7 +839,6 @@ section.block { margin-top: 48px; }
   .book th:first-child, .book td:first-child { width: 24%; padding-left: 10px; }
   .book td { font-size: 1.1rem; overflow-wrap: anywhere; }
   .book td:first-child { font-size: 0.9rem; }
-  .book td.diff { font-size: 0.85rem; }
   .book th { font-size: 0.78rem; }
 }
 .number > * { min-width: 0; }

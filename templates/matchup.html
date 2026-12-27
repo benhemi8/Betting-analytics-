@@ -37,11 +37,11 @@
     <p class="notice">Betting lines haven't been downloaded yet, so the book's line and our number can't be shown. They appear after the next daily refresh (or run <code>python update_data.py</code>).</p>
     {% else %}
     <table class="book">
-      <thead><tr><th></th><th>Book</th><th>Ours</th><th>Difference</th></tr></thead>
+      <thead><tr><th></th><th>Book</th><th>Ours</th></tr></thead>
       <tbody>
-        <tr><td>Spread</td><td class="{{ 'none' if not lv.book }}">{{ lv.book or 'None' }}</td><td class="ours">{{ lv.ours }}</td><td class="diff">{{ '%g'|format(lv.gap) ~ ' pt' ~ ('' if lv.gap == 1 else 's') if lv.gap is not none else '' }}</td></tr>
-        <tr><td>Total</td><td class="{{ 'none' if lv.total is none }}">{{ '%g'|format(lv.total) if lv.total is not none else 'None' }}</td><td class="ours">{{ lv.our_total }}</td><td class="diff">{{ '%g'|format(lv.tgap) ~ ' pt' ~ ('' if lv.tgap == 1 else 's') if lv.tgap is not none else '' }}</td></tr>
-        <tr><td>Score <small>rounded</small></td><td></td><td class="ours" colspan="2">{{ away }} {{ lv.away_pts }}, {{ home }} {{ lv.home_pts }}</td></tr>
+        <tr><td>Spread</td><td class="{{ 'none' if not lv.book }}">{{ lv.book or 'None' }}</td><td class="ours">{{ lv.ours }}</td></tr>
+        <tr><td>Total</td><td class="{{ 'none' if lv.total is none }}">{{ '%g'|format(lv.total) if lv.total is not none else 'None' }}</td><td class="ours">{{ lv.our_total }}</td></tr>
+        <tr><td>Score</td><td></td><td class="ours">{{ away }} {{ '%.1f'|format(lv.away_pts) }}, {{ home }} {{ '%.1f'|format(lv.home_pts) }}</td></tr>
       </tbody>
     </table>
     {% set ph = (100 * lv.p_home)|round|int %}

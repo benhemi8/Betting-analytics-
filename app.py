@@ -286,18 +286,20 @@ def _fmt_spread(team, line):
 def line_view(g, pred):
     """The book's spread and total next to ours.
 
-    Our spread and total are the model's numbers to one decimal (what the tested record graded), and
-    the difference is worked out from those same shown numbers, so the table always adds up. The score
-    is the same prediction rounded to whole points. We show no "side" to bet: in testing the model did
-    not beat the closing line (see settings.MODEL_TEST).
+    Our spread and total are the model's numbers to one decimal (what the tested record graded). The
+    score is the same prediction to one decimal too: rounded to whole points, a 0.2-point margin showed
+    as a tie next to "51%", which read as a contradiction. Rounding is monotonic, so the team with the
+    higher shown score is never the one the win chance makes the underdog. We show no "side" to bet
+    and no difference from the book: in testing the model did not beat the closing line (see
+    settings.MODEL_TEST). gap and tgap stay in the data for tests and tools, not for display.
     """
     if not pred:
         return None
     margin = round(pred["margin"], 1)  # home minus away
     our_total = round(pred["total"], 1)
     home, away = g["home_team"], g["away_team"]
-    out = dict(home_pts=int(round((pred["total"] + pred["margin"]) / 2)),
-               away_pts=int(round((pred["total"] - pred["margin"]) / 2)), p_home=pred["p_home"],
+    out = dict(home_pts=round((pred["total"] + pred["margin"]) / 2, 1),
+               away_pts=round((pred["total"] - pred["margin"]) / 2, 1), p_home=pred["p_home"],
                ours=_fmt_spread(home if margin > 0 else away, -abs(margin)) if margin else "Even",
                our_total=our_total, book=None, total=None, gap=None, tgap=None)
     # The book's line the model was graded against (lines_history), else the schedule's.

@@ -142,3 +142,33 @@ def test_schedule_without_this_season_is_fetched_outside_game_time(data, monkeyp
     monkeypatch.setattr(u, "download_games", lambda: _games(home_score=27))
     assert q.run_once(now=at(9)) == "updated"  # not "outside game time": the schedule heals
     assert _sched(data)["home_score"] == 27
+
+
+def _serve(monkeypatch, body):
+    class R:
+        status_code, content = 200, body
+
+        def raise_for_status(self):
+            pass
+    monkeypatch.setattr(u, "download_games", _real_download)
+    monkeypatch.setattr(u.requests, "get", lambda url, timeout: R())
+
+
+@pytest.mark.parametrize("cut", ["rows_6000", "mid_row", "last_row"])
+def test_truncated_file_is_refused_by_quick_and_daily_refresh(data, monkeypatch, cut):
+    full = _games(home_score=27)
+    u.write_schedule_files(full, [2026])  # saved: this season's game is final
+    before = (data / "schedule.csv").read_bytes(), (data / "lines_history.csv.gz").read_bytes()
+    text = full.to_csv(index=False)
+    lines = text.splitlines(keepends=True)
+    if cut == "rows_6000":
+        body = "".join(lines[:6001])                 # header + 6,000 rows, on a row boundary
+    elif cut == "mid_row":
+        body = "".join(lines[:6800]) + lines[6800][:15]
+    else:
+        body = text[:text.rindex(",27")]               # cut inside the last row, just before its score
+    _serve(monkeypatch, body.encode())
+    assert q.run_once(now=at(17)).startswith("download failed")
+    with pytest.raises(ValueError):
+        u.fetch_schedule([2026])                     # the daily refresh refuses it too
+    assert ((data / "schedule.csv").read_bytes(), (data / "lines_history.csv.gz").read_bytes()) == before

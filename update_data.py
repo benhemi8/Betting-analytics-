@@ -123,6 +123,28 @@ def download_games():
         if lost:
             raise ValueError(f"games file is missing {len(lost)} games we already have "
                              f"(e.g. {sorted(lost)[-1]}); refusing a cut-off download")
+    # Every season in the saved schedule must still have at least as many games.
+    sched_path = os.path.join(DATA_DIR, "schedule.csv")
+    if os.path.exists(sched_path):
+        try:
+            saved = pd.read_csv(sched_path, usecols=["season", "game_type"])
+        except Exception:  # noqa: BLE001 - unreadable: nothing to compare with
+            saved = pd.DataFrame(columns=["season", "game_type"])
+        have = saved[saved["game_type"].isin(SCHEDULE_TYPES)].groupby("season").size()
+        new = g[g["game_type"].isin(SCHEDULE_TYPES)].groupby("season").size()
+        short = {int(k): (int(new.get(k, 0)), int(v)) for k, v in have.items() if new.get(k, 0) < v}
+        if short:
+            raise ValueError(f"games file has fewer games than we saved for seasons {short} (new, saved); "
+                             f"refusing a cut-off download")
+        # A final score never goes away either (a file cut in the middle of its last row would lose it).
+        try:
+            scored = pd.read_csv(sched_path, usecols=["game_id", "home_score"]).dropna(subset=["home_score"])
+        except Exception:  # noqa: BLE001
+            scored = pd.DataFrame(columns=["game_id"])
+        now_scored = set(g.loc[g["home_score"].notna(), "game_id"])
+        unscored = set(scored["game_id"]) - now_scored
+        if unscored:
+            raise ValueError(f"games file lost the final score of {len(unscored)} games; refusing it")
     return g
 
 

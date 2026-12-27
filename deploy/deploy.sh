@@ -6,7 +6,12 @@
 # Needs PA_TOKEN in the environment. It is only ever sent in a request header, never printed.
 set -euo pipefail
 ACTION=${1:-check}
-: "${PA_TOKEN:?No PythonAnywhere token: the repository secret is missing or has another name}"
+: "${PA_TOKEN:?No PythonAnywhere token: the repository secret PYTHON_ANYWHERE_KEY is not set}"
+# Accept the secret saved either as the bare token or as "Token <token>", with stray spaces or newlines.
+PA_TOKEN=${PA_TOKEN#"Token "}
+PA_TOKEN=${PA_TOKEN#"token "}
+PA_TOKEN=$(printf '%s' "$PA_TOKEN" | tr -d '[:space:]')
+[ -n "$PA_TOKEN" ] || { echo "The PythonAnywhere token secret is empty" >&2; exit 1; }
 PA_USER=benjimeier
 DOMAIN=nflapp-benjimeier.pythonanywhere.com
 SITE=${SITE_OVERRIDE:-https://$DOMAIN}

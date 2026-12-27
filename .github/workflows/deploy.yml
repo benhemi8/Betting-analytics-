@@ -22,8 +22,8 @@ concurrency:
   group: pythonanywhere-deploy
   cancel-in-progress: false
 
-# The PythonAnywhere token is a repository secret. The steps that need it try the names it may have
-# been saved under and use the first that is set. It is only sent in a request header, never printed.
+# The PythonAnywhere API token is the repository secret PYTHON_ANYWHERE_KEY (PA_TOKEN also works).
+# It is only sent in a request header, never printed.
 
 jobs:
   check-access:
@@ -34,19 +34,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Which secret name is set
         env:
-          N_PA_TOKEN: ${{ secrets.PA_TOKEN != '' }}
-          N_PA_API_TOKEN: ${{ secrets.PA_API_TOKEN != '' }}
-          N_PYTHONANYWHERE_TOKEN: ${{ secrets.PYTHONANYWHERE_TOKEN != '' }}
-          N_PYTHONANYWHERE_API_TOKEN: ${{ secrets.PYTHONANYWHERE_API_TOKEN != '' }}
-          N_PYTHONANYWHERE_API_KEY: ${{ secrets.PYTHONANYWHERE_API_KEY != '' }}
-          N_PYTHONANYWHERE: ${{ secrets.PYTHONANYWHERE != '' }}
-          N_PA_API_KEY: ${{ secrets.PA_API_KEY != '' }}
-          N_API_TOKEN: ${{ secrets.API_TOKEN != '' }}
+          HAS_PYTHON_ANYWHERE_KEY: ${{ secrets.PYTHON_ANYWHERE_KEY != '' }}
+          HAS_PA_TOKEN: ${{ secrets.PA_TOKEN != '' }}
         run: |
-          env | grep '^N_' | sed 's/^N_//' | sort
+          echo "PYTHON_ANYWHERE_KEY set: $HAS_PYTHON_ANYWHERE_KEY"
+          echo "PA_TOKEN set: $HAS_PA_TOKEN"
       - name: Check the token works (read-only)
         env:
-          PA_TOKEN: ${{ secrets.PA_TOKEN || secrets.PA_API_TOKEN || secrets.PYTHONANYWHERE_TOKEN || secrets.PYTHONANYWHERE_API_TOKEN || secrets.PYTHONANYWHERE_API_KEY || secrets.PYTHONANYWHERE || secrets.PA_API_KEY || secrets.API_TOKEN }}
+          PA_TOKEN: ${{ secrets.PYTHON_ANYWHERE_KEY || secrets.PA_TOKEN }}
         run: bash deploy/deploy.sh check
 
   deploy:
@@ -58,7 +53,7 @@ jobs:
       - name: ${{ inputs.action }}
         env:
           ACTION: ${{ inputs.action }}
-          PA_TOKEN: ${{ secrets.PA_TOKEN || secrets.PA_API_TOKEN || secrets.PYTHONANYWHERE_TOKEN || secrets.PYTHONANYWHERE_API_TOKEN || secrets.PYTHONANYWHERE_API_KEY || secrets.PYTHONANYWHERE || secrets.PA_API_KEY || secrets.API_TOKEN }}
+          PA_TOKEN: ${{ secrets.PYTHON_ANYWHERE_KEY || secrets.PA_TOKEN }}
         run: bash deploy/deploy.sh "$ACTION"
       - name: Keep the backup of the live code
         if: always() && inputs.action == 'deploy'

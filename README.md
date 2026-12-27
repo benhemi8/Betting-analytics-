@@ -51,7 +51,7 @@ and the latest week, which the site footer shows.
 ## Release to the live site (GitHub Actions)
 The **Deploy to PythonAnywhere** workflow releases `main` to https://nflapp-benjimeier.pythonanywhere.com.
 Start it from the repository's **Actions** tab with **Run workflow** (it never runs on its own). It needs the
-PythonAnywhere API token saved as a repository secret, for example `PA_TOKEN`.
+PythonAnywhere API token saved as the repository secret `PYTHON_ANYWHERE_KEY`.
 
 - **deploy** backs up the live code (kept as a workflow artifact for 90 days), uploads this commit to
   `~/nfl-app-next`, then runs `deploy/release.sh` on PythonAnywhere: it copies the live data in, runs

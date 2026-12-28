@@ -1327,8 +1327,8 @@ body.term .btn { background: var(--ink); color: var(--paper); }
   border: 1px solid var(--rule); background: rgba(243, 220, 69, var(--h)); color: var(--ink); }
 .chip-mm.lit { color: #14231b; }
 .slate td.wx { color: var(--pencil); font-size: 0.84rem; white-space: normal; min-width: 110px; }
-/* Up to tablet width the board turns each game into a card: kickoff and teams on top, the line under them. */
-@media (max-width: 1100px) {
+/* Up to laptop width (1300 px) the board turns each game into a card: kickoff and teams on top, the line under them. */
+@media (max-width: 1300px) {
   body.term table.slate, body.term .slate tbody, body.term .slate tr, body.term .slate td { display: block; }
   body.term .slate thead { display: none; }
   body.term .slate tr { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 14px; padding: 12px 14px; border-top: 1px solid var(--rule); }
@@ -1348,4 +1348,8 @@ body.term .btn { background: var(--ink); color: var(--paper); }
   body.term .slate tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   body.term .slate td.ours, body.term .slate td.wx { display: none; }
   body.term .slate td.mm { grid-column: 1 / -1; }
+}
+@media (max-width: 360px) {
+  .tm-grid .drill td, .tm-grid .drill th { padding: 6px 3px; font-size: 0.8rem; }
+  .tm-grid .drill .bar { display: none; }
 }

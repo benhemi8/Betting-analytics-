@@ -1,7 +1,6 @@
 """Add to home screen: icons from Benjamin's logo, the web app manifest, iPhone tags and the iOS steps button."""
 import json
-
-from PIL import Image
+import struct
 
 from app import app
 
@@ -25,8 +24,12 @@ def test_manifest_lists_icons_that_load():
 def test_icon_files_have_the_right_sizes():
     for f, n in [("static/apple-touch-icon.png", 180), ("static/icons/icon-192.png", 192),
                  ("static/icons/icon-512.png", 512), ("static/icons/icon-maskable-512.png", 512)]:
-        im = Image.open(f)
-        assert im.size == (n, n) and im.mode == "RGB", f  # no transparency: iOS fills it black
+        with open(f, "rb") as fh:  # read the PNG header directly; CI has no Pillow
+            head = fh.read(26)
+        assert head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR", f
+        w, h = struct.unpack(">II", head[16:24])
+        assert (w, h) == (n, n), f
+        assert head[25] == 2, f  # color type 2 = RGB, no transparency (iOS fills transparency with black)
 
 
 def test_pages_have_iphone_tags_and_steps_button():

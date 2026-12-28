@@ -4,13 +4,13 @@
 {% set nick = {away: TEAMS[away][0].split(' ')[-1], home: TEAMS[home][0].split(' ')[-1]} %}
 {% set keep = {} %}{% for k in ('swap', 'neutral', 'cond') %}{% if request.args.get(k) %}{% set _ = keep.update({k: request.args.get(k)}) %}{% endif %}{% endfor %}
 {% macro zlink(ball, pz, rz, anchor='t-field') %}{{ url_for('matchup', season=season, home=home, away=away, ball=ball, pz=pz, rz=rz, **keep) }}#{{ anchor }}{% endmacro %}
-{% macro spread_txt(team_home, team_away, line) %}{% if line is none or line != line %}None{% elif line == 0 %}PK{% else %}{{ team_home if line > 0 else team_away }} -{{ '%g'|format(line|abs) }}{% endif %}{% endmacro %}
+{% macro spread_txt(team_home, team_away, line) %}{% if line is none or line != line %}No line yet{% elif line == 0 %}PK{% else %}{{ team_home if line > 0 else team_away }} -{{ '%g'|format(line|abs) }}{% endif %}{% endmacro %}
 {% macro status(p) %}{% if p.inj %}<span class="mk">{{ p.inj.status }}</span>{% elif injuries[T.ball] is none %}<span class="dim">No report yet</span>{% else %}<span class="dim">Not listed</span>{% endif %}{% endmacro %}
 
 {% if T.tape %}
 <nav class="tape" aria-label="{{ week_label(game.week) }} games">
   {% for x in T.tape %}
-  <a href="{{ url_for('matchup', season=season, home=x.home, away=x.away) }}" class="{{ 'now' if x.now }}" {% if x.now %}aria-current="page"{% endif %}><b>{{ x.away }} @ {{ x.home }}</b><small>{{ spread_txt(x.home, x.away, x.spread) }}{% if x.total is not none and x.total == x.total %}, {{ '%g'|format(x.total) }}{% endif %}</small></a>
+  <a href="{{ url_for('matchup', season=season, home=x.home, away=x.away) }}" class="{{ 'now' if x.now }}" {% if x.now %}aria-current="page"{% endif %}><b>{{ x.away }} @ {{ x.home }}</b><small>{% if x.final %}Final {{ x.final[0] }}-{{ x.final[1] }}{% else %}{{ spread_txt(x.home, x.away, x.spread) }}{% if x.total is not none and x.total == x.total %}, {{ '%g'|format(x.total) }}{% endif %}{% endif %}</small></a>
   {% endfor %}
 </nav>
 {% endif %}
@@ -64,7 +64,7 @@
         <span class="t">{{ c.vol }} runs</span>
       </a>{% endfor %}
     </div>
-    <div class="key"><span><span class="sw"></span>Brighter means the {{ nick[T.deff] }} defense gives up more there (rank of {{ fm.n_teams }})</span><span>Small print is how often the {{ nick[T.ball] }} go there</span></div>
+    <div class="key"><span><span class="sw"></span>Brighter means the {{ nick[T.deff] }} defense gives up more there</span><span>Rank (of {{ fm.n_teams }}) is by expected points allowed per play, which counts down, distance and turnovers, so it can differ from yards</span><span>Small print is how often the {{ nick[T.ball] }} go there</span></div>
 
     {% if keys %}
     <div class="ladder">
@@ -129,10 +129,10 @@
     {% set P = T.prices or {} %}
     <table class="book">
       <tbody>
-        <tr><th scope="row">Spread</th><td class="{{ 'none' if not lv.book }}"><b class="n">{{ lv.book or 'None' }}</b>{% if P.home_spread_odds and P.away_spread_odds %}<small>{{ home }} {{ P.home_spread_odds }}, {{ away }} {{ P.away_spread_odds }}</small>{% endif %}</td></tr>
-        <tr><th scope="row">Total</th><td class="{{ 'none' if lv.total is none }}"><b class="n">{{ '%g'|format(lv.total) if lv.total is not none else 'None' }}</b>{% if P.over_odds and P.under_odds %}<small>over {{ P.over_odds }}, under {{ P.under_odds }}</small>{% endif %}</td></tr>
-        <tr><th scope="row">Moneyline</th><td>{% if P.home_ml and P.away_ml %}<b class="n">{{ home }} {{ P.home_ml }}</b><small>{{ away }} {{ P.away_ml }}</small>{% else %}<span class="dim">None</span>{% endif %}</td></tr>
-        <tr><th scope="row">Books' win chance</th><td>{% if P.book_p_home is not none and P.book_p_home is defined %}<b class="n">{{ home }} {{ (100 * P.book_p_home)|round|int }}%</b><small>{{ away }} {{ 100 - (100 * P.book_p_home)|round|int }}%, from the moneylines</small>{% else %}<span class="dim">None</span>{% endif %}</td></tr>
+        <tr><th scope="row">Spread</th><td class="{{ 'none' if not lv.book }}"><b class="n">{{ lv.book or 'Not posted yet' }}</b>{% if P.home_spread_odds and P.away_spread_odds %}<small>{{ home }} {{ P.home_spread_odds }}, {{ away }} {{ P.away_spread_odds }}</small>{% endif %}</td></tr>
+        <tr><th scope="row">Total</th><td class="{{ 'none' if lv.total is none }}"><b class="n">{{ '%g'|format(lv.total) if lv.total is not none else 'Not posted yet' }}</b>{% if P.over_odds and P.under_odds %}<small>over {{ P.over_odds }}, under {{ P.under_odds }}</small>{% endif %}</td></tr>
+        <tr><th scope="row">Moneyline</th><td>{% if P.home_ml and P.away_ml %}<b class="n">{{ home }} {{ P.home_ml }}</b><small>{{ away }} {{ P.away_ml }}</small>{% else %}<span class="dim">Not posted yet</span>{% endif %}</td></tr>
+        <tr><th scope="row">Books' win chance</th><td>{% if P.book_p_home is not none and P.book_p_home is defined %}<b class="n">{{ home }} {{ (100 * P.book_p_home)|round|int }}%</b><small>{{ away }} {{ 100 - (100 * P.book_p_home)|round|int }}%, from the moneylines</small>{% else %}<span class="dim">Not posted yet</span>{% endif %}</td></tr>
       </tbody>
       <tbody class="ours">
         <tr><th scope="row">Our number</th><td><b class="n">{{ lv.ours }}, {{ lv.our_total }}</b><small>{{ away }} {{ '%.1f'|format(lv.away_pts) }}, {{ home }} {{ '%.1f'|format(lv.home_pts) }}. Background, not a pick.</small></td></tr>

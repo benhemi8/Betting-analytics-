@@ -36,9 +36,9 @@
     <div class="value">{{ tot }}</div>
     <div class="split-bar">
       {% if tot %}
-      <span style="width:{{ 100 * row.pass_td / tot }}%;background:#17221e"></span>
-      <span style="width:{{ 100 * row.rush_td / tot }}%;background:#1d6b47"></span>
-      <span style="width:{{ 100 * row.other_td / tot }}%;background:#b08a00"></span>
+      <span style="width:{{ 100 * row.pass_td / tot }}%;background:#e9ede5"></span>
+      <span style="width:{{ 100 * row.rush_td / tot }}%;background:#86c9a0"></span>
+      <span style="width:{{ 100 * row.other_td / tot }}%;background:#f3dc45"></span>
       {% endif %}
     </div>
     <div class="foot" style="margin-top:8px">{{ row.pass_td|int }} pass · {{ row.rush_td|int }} rush · {{ row.other_td|int }} other</div>
@@ -351,8 +351,8 @@ if (window.Chart) {
   new Chart(document.getElementById('trendChart'), {
     type: 'line',
     data: { labels: tr.map(g => 'Wk ' + g.week + ' ' + g.opponent), datasets: [
-      { label: 'Offense EPA/play', data: tr.map(g => g.off_epa), borderColor: '#1d6b47', backgroundColor: '#1d6b47', tension: .3, borderWidth: 3 },
-      { label: 'Defense EPA/play allowed', data: tr.map(g => g.def_epa), borderColor: '#a8323d', backgroundColor: '#a8323d', tension: .3, borderWidth: 3, borderDash: [6, 4] }] },
+      { label: 'Offense EPA/play', data: tr.map(g => g.off_epa), borderColor: '#86c9a0', backgroundColor: '#86c9a0', tension: .3, borderWidth: 3 },
+      { label: 'Defense EPA/play allowed', data: tr.map(g => g.def_epa), borderColor: '#ee9488', backgroundColor: '#ee9488', tension: .3, borderWidth: 3, borderDash: [6, 4] }] },
     options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
                scales: { x: { grid: { display: false } }, y: { ticks: { callback: v => v.toFixed(2) } } } }
   });

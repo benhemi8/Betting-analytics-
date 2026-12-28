@@ -96,7 +96,7 @@
   let chart, data;
   // Picked teams get fixed, clearly different colors in the order they were picked. Team colors were
   // too alike (CAR, LAC and LA are all light blues), so lines couldn't be told apart.
-  const PALETTE = ['#17221E', '#B3261E', '#1F5FA8', '#2E7D4F', '#B7791F', '#6B4FA0'];
+  const PALETTE = ['#E9EDE5', '#F3DC45', '#EE9488', '#7FB8F0', '#86C9A0', '#C9A2F0'];
   function fmt(v) { return v == null ? '-' : (data.fmt.includes('+') && v > 0 ? '+' : '') + v.toFixed(data.fmt.includes('3') ? 3 : data.fmt.includes('2') ? 2 : 1); }
   function draw() {
     if (!window.Chart || !data) return;

@@ -6,7 +6,6 @@
   {% for x, info in TEAMS|dictsort(by='value') %}<option value="{{ x }}" {% if x == current %}selected{% endif %} {% if x == other %}disabled{% endif %}>{{ info[0] }}</option>{% endfor %}
 </select>
 {% endmacro %}
-{% block body_class %}term{% endblock %}
 {% block content %}
 {% macro ord(n) %}{{ n }}{{ 'th' if 10 < n % 100 < 14 else {1:'st',2:'nd',3:'rd'}.get(n % 10, 'th') }}{% endmacro %}
 {% include "_terminal.html" %}
@@ -200,8 +199,6 @@ function visible(hex) {
   return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
 }
 if (window.Chart) {
-  Chart.defaults.color = '#93a89a';
-  Chart.defaults.borderColor = 'rgba(233, 237, 229, 0.12)';
   const weeks = [...new Set([...weekly[A], ...weekly[B]].map(g => g.week))].sort((x, y) => x - y);
   const ds = [A, B].map((t, i) => {
     const byWeek = Object.fromEntries(weekly[t].map(g => [g.week, g]));

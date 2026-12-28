@@ -45,7 +45,7 @@
 
 <div class="tm-grid" id="tm-live">
   <section class="p s5" id="t-field" aria-label="Field">
-    <div class="side" role="group" aria-label="Which team has the ball">
+    <div class="tm-side" role="group" aria-label="Which team has the ball">
       {% for t in [home, away] %}<a href="{{ zlink(t, none, none) }}" class="{{ 'on' if T.ball == t }}" {% if T.ball == t %}aria-current="true"{% endif %} data-live>When the {{ nick[t] }} have the ball</a>{% endfor %}
     </div>
     <div class="pz">

@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Eagle Eye past games · {{ BRAND }}{% endblock %}
+{% from "_ee_card.html" import card with context %}
+{% macro mark(ok, yes='Right', no='Wrong') %}{% if ok is none %}<span class="dim">Tie</span>{% elif ok %}<span class="ok">{{ yes }}</span>{% else %}<span class="no">{{ no }}</span>{% endif %}{% endmacro %}
+{% macro margin(winner, m) %}{% if winner %}{{ winner }} by {{ m|abs|int }}{% else %}Tie{% endif %}{% endmacro %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Eagle Eye</h1>
+    <p class="lede">How past runs turned out. The live record counts only runs saved and frozen 10 minutes before kickoff. The tested games are re-runs on past seasons, kept apart and labeled.</p>
+  </div>
+</div>
+{% include "_ee_tabs.html" %}
+{% if read_error %}<p class="notice">The saved simulations can't be read right now. Nothing has been lost; the next refresh checks the file again.</p>{% endif %}
+<div class="ee-sheet">
+
+<section class="eep eep-live" aria-labelledby="ee-live">
+  <h2 id="ee-live">Live record <span class="ee-tag live">saved before kickoff</span></h2>
+  <div class="ee-big">
+    {%- if live.decided %}<b>{{ live.fav_won }}-{{ live.decided - live.fav_won }}</b> <span>Eagle Eye's favorite, {{ live.decided }} game{{ 's' if live.decided != 1 }}</span>
+    {%- else %}<b>0-0</b> <span>{% if live.pending %}{{ live.pending }} saved game{{ 's' if live.pending != 1 }} waiting on the final{% else %}No saved game has finished yet{% endif %}</span>{% endif %}
+  </div>
+  {% if live.decided %}
+  <p class="ee-vs">The book's favorite on the same games: {{ live.book_won }}-{{ live.book_games - live.book_won }}. Final total inside the 8-in-10 range: {{ live.in_range }} of {{ live.games }}.</p>
+  {% endif %}
+  <p class="ee-small">Only runs frozen 10 minutes before kickoff count here. They are never changed after that, and each is graded from the final score once it's posted.{% if live.games < 30 %} Under 30 games says almost nothing about skill.{% endif %}</p>
+  {% if rows %}
+  <table class="ee-table">
+    <thead><tr><th>Game</th><th>Eagle Eye said</th><th class="num hide-phone">Middle score</th><th class="num">Final</th><th>Favorite</th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set g = r.grade %}
+      <tr>
+        <td><a href="#ee-{{ r.game_id }}"><b>{{ r.away }} @ {{ r.home }}</b></a><small>Saved {{ et(r.saved_utc) }} ET</small></td>
+        <td>{% if g.fav %}{{ g.fav }} {{ '%.0f'|format(g.fav_pct) }}%{% else %}Even{% endif %}</td>
+        <td class="num hide-phone">{{ r.away }} {{ r.away_score[1] }}, {{ r.home }} {{ r.home_score[1] }}</td>
+        {% if g.final %}
+        <td class="num">{{ r.away }} {{ g.final[1] }}, {{ r.home }} {{ g.final[0] }}</td>
+        <td>{% if not g.fav %}<span class="dim">No favorite</span>{% else %}{{ mark(g.fav_right) }}{% endif %}</td>
+        {% else %}
+        <td class="num ee-wait" colspan="2"><span class="dim">Waiting on the final. Not graded yet.</span></td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="ee-empty">No run has been frozen yet. The first one is saved 10 minutes before the next prime-time kickoff.</p>
+  {% endif %}
+</section>
+
+{% if tested %}
+<section class="eep eep-test" aria-labelledby="ee-test">
+  <h2 id="ee-test">Tested on past games <span class="ee-tag test">test, not live</span></h2>
+  <div class="ee-stats3">
+    <div><b>{{ tested.fav_pct }}%</b><small>Eagle Eye's favorite won ({{ "{:,}".format(tested.decided) }} games, {{ tested.seasons }})</small></div>
+    <div><b>{{ tested.book_pct }}%</b><small>The book's favorite won, same games.{% if tested.book_pct > tested.fav_pct %} The book was right more often.{% endif %}</small></div>
+    <div><b>{{ tested.range_pct }}%</b><small>Final total landed inside the 8-in-10 range. It aims for 80%.</small></div>
+  </div>
+  <p class="ee-small">Each of {{ "{:,}".format(tested.games) }} games was re-run {{ "{:,}".format(runs) }} times after the fact from our model's number, which used only games played before that week. Against the closing line our spread side won {{ test.spread_win }}% and our total side {{ test.total_win }}%, short of the {{ test.break_even }}% needed to break even. Background, not a pick.</p>
+</section>
+
+<section class="eep eep-cal" aria-labelledby="ee-cal">
+  <h2 id="ee-cal">Does 70% mean 70%? <span class="ee-tag test">test</span></h2>
+  <ul class="ee-cal">
+    {% for c in tested.calibration %}
+    <li><span>Said {{ c.lo }}-{{ c.hi }}%</span><span class="tr" role="img" aria-label="Said {{ c.said }}%, won {{ c.won }}%"><i style="width: {{ c.won }}%"></i><b style="left: calc({{ c.said }}% - 1px)"></b></span><span>won {{ '%.0f'|format(c.won) }}% <small>of {{ c.games }}</small></span></li>
+    {% endfor %}
+  </ul>
+  <p class="ee-key"><span><i></i>How often that team won</span><span><b></b>What Eagle Eye said, on average</span></p>
+  <p class="ee-small">When a bar ends at its yellow mark, the chances were honest. Games are grouped by the favorite's chance.</p>
+</section>
+
+<section class="eep eep-recent" aria-labelledby="ee-recent">
+  <h2 id="ee-recent">Latest tested games <span class="ee-tag test">test</span></h2>
+  <table class="ee-table">
+    <thead><tr><th class="hide-phone">Wk</th><th>Game</th><th>Eagle Eye said</th><th class="num hide-phone">Middle score</th><th class="num">Final</th><th>Favorite</th><th class="hide-phone">Book's favorite</th><th class="hide-phone">Total in range</th></tr></thead>
+    <tbody>
+    {% for g in tested.recent %}
+      <tr>
+        <td class="dim hide-phone">{{ g.week }}</td>
+        <td><b>{{ g.away }} @ {{ g.home }}</b></td>
+        <td>{{ g.fav }} {{ '%.0f'|format(g.fav_pct) }}%</td>
+        <td class="num hide-phone">{{ g.away }} {{ g.away_mid }}, {{ g.home }} {{ g.home_mid }}</td>
+        <td class="num">{{ margin(g.winner, g.result) }}</td>
+        <td>{{ mark(g.fav_right) }}</td>
+        <td class="hide-phone">{% if g.book_fav %}{{ g.book_fav }} {{ mark(g.book_right, 'right', 'wrong') }}{% else %}<span class="dim">Pick'em</span>{% endif %}</td>
+        <td class="hide-phone">{{ g.total|int }} {{ mark(g.in_range, 'in', 'out') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="ee-small">Week {{ tested.through.week }} of {{ tested.through.season }} and before, re-run after the games. They show how the method behaves; they are not the live record.</p>
+</section>
+{% else %}
+<section class="eep eep-test"><h2>Tested on past games</h2><p class="ee-empty">The test summary isn't available right now.</p></section>
+{% endif %}
+</div>
+
+{% if cards %}
+<section>
+  <h2 class="ee-group">Saved runs, as they were frozen</h2>
+  <p class="slate-note">Each live game's {{ "{:,}".format(runs) }} runs exactly as saved before kickoff. Where the final is in, the way the game really ended is marked.</p>
+  {% for r in cards %}{{ card(dict(r, past=True)) }}{% endfor %}
+</section>
+{% endif %}
+{% endblock %}

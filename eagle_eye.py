@@ -265,6 +265,94 @@ def view(now=None, path=None, preview=None):
     return upcoming, kicked[::-1]
 
 
+# ---------- grading (read only: the saved runs are never rewritten) ----------
+
+TEST_PATH = os.path.join(HERE, "eagle_eye_test.json")
+
+
+def finals(sched):
+    """{game_id: (home_score, away_score)} for games nflverse lists as final."""
+    if sched is None or sched.empty or "home_score" not in sched:
+        return {}
+    done = sched.dropna(subset=["home_score", "away_score"])
+    return {r.game_id: (int(r.home_score), int(r.away_score)) for r in done.itertuples()}
+
+
+def bucket(margin):
+    """Which of the seven margin_buckets a home-minus-away margin falls in."""
+    if margin >= 8:
+        return "home8"
+    if margin >= 4:
+        return "home4"
+    if margin >= 1:
+        return "home1"
+    if margin == 0:
+        return "tie"
+    if margin >= -3:
+        return "away1"
+    return "away4" if margin >= -7 else "away8"
+
+
+def grade(rec, final):
+    """How one frozen run turned out. final is (home_score, away_score) or None while the game isn't final.
+    'fav' is the side Eagle Eye gave the better win chance (None at exactly 50%); 'book_fav' is the side
+    the book's spread favored when the run was saved (None for a pick'em or no line)."""
+    home, away = rec["home"], rec["away"]
+    fav = home if rec["home_win"] > 50 else away if rec["home_win"] < 50 else None
+    line = rec.get("spread_line")
+    book_fav = None if not line else (home if line > 0 else away)
+    out = dict(fav=fav, fav_pct=max(rec["home_win"], rec["away_win"]), book_fav=book_fav, final=None)
+    if final is None:
+        return out
+    hs, as_ = final
+    margin, total = hs - as_, hs + as_
+    winner = home if margin > 0 else away if margin < 0 else None
+    lo, hi = rec["total_range"][0], rec["total_range"][2]
+    out.update(final=(hs, as_), margin=margin, total=total, winner=winner,
+               fav_right=None if winner is None or fav is None else fav == winner,
+               book_right=None if winner is None or book_fav is None else book_fav == winner,
+               in_range=lo <= total <= hi, bucket=bucket(margin),
+               bucket_pct=rec["margin_buckets"][bucket(margin)])
+    return out
+
+
+def ledger(past, final_scores):
+    """The live record from frozen runs only: graded rows (newest first) and the tally."""
+    rows, tally = [], dict(games=0, pending=0, decided=0, fav_won=0, book_games=0, book_won=0, in_range=0)
+    for rec in past:
+        if rec.get("preview") or not rec.get("is_frozen"):
+            continue  # never count a run that wasn't saved and frozen before kickoff
+        g = grade(rec, final_scores.get(rec["game_id"]))
+        rows.append(dict(rec, grade=g))
+        if g["final"] is None:
+            tally["pending"] += 1
+            continue
+        tally["games"] += 1
+        tally["in_range"] += g["in_range"]
+        if g["fav_right"] is not None:
+            tally["decided"] += 1
+            tally["fav_won"] += g["fav_right"]
+        if g["book_right"] is not None:
+            tally["book_games"] += 1
+            tally["book_won"] += g["book_right"]
+    return rows, tally
+
+
+_test_cache = {}
+
+
+def tests(path=None):
+    """The re-run of past games (research/eagle_eye_backtest.py). Tests, never the live record."""
+    path = path or TEST_PATH
+    stamp = os.path.getmtime(path) if os.path.exists(path) else None
+    if stamp is None:
+        return None
+    if _test_cache.get(path, (None,))[0] != stamp:
+        with open(path) as f:
+            _test_cache[path] = (stamp, json.load(f))
+    return _test_cache[path][1]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--show", action="store_true")

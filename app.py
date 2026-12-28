@@ -710,6 +710,9 @@ def record():
                                  for k in ("spread", "total")})
 
 
+EE_KEYS = ("away8", "away4", "away1", "tie", "home1", "home4", "home8")
+
+
 def _ee_card(r):
     """One Eagle Eye game for the page, with spreads written from a team's point of view."""
     home, away = r["home"], r["away"]
@@ -719,12 +722,22 @@ def _ee_card(r):
             return None
         return _fmt_spread(home if v > 0 else away, -abs(v)) if v else "PK"
     b = r["margin_buckets"]
-    bars = [(f"{away} by 8+", b["away8"]), (f"{away} by 4-7", b["away4"]), (f"{away} by 1-3", b["away1"]),
-            ("Tied after 60 min", b["tie"]),
-            (f"{home} by 1-3", b["home1"]), (f"{home} by 4-7", b["home4"]), (f"{home} by 8+", b["home8"])]
+    labels = (f"{away} by 8+", f"{away} by 4-7", f"{away} by 1-3", "Tied after 60 min",
+              f"{home} by 1-3", f"{home} by 4-7", f"{home} by 8+")
+    hit = (r.get("grade") or {}).get("bucket")
+    bars = [(lab, b[k], k == hit) for lab, k in zip(labels, EE_KEYS)]
     return dict(r, sim_spread_txt=spread(r["sim_spread"]), book_spread_txt=spread(r.get("spread_line")),
                 kickoff=_et(r["kickoff_utc"]) + " ET", saved=_et(r["saved_utc"]) + " ET",
-                bars=bars, top=max(v for _, v in bars) or 1)
+                bars=bars, top=max(v for _, v, _ in bars) or 1)
+
+
+def _ee_past():
+    """Saved runs whose game has kicked off, or an error flag when the file can't be read."""
+    try:
+        return ee.view()[1], False
+    except Exception:  # a damaged file: say so rather than fail the page
+        app.logger.exception("eagle eye file can't be read")
+        return [], True
 
 
 @app.route("/eagle-eye")
@@ -739,8 +752,43 @@ def eagle_eye_page():
     except Exception:  # a damaged file: say so rather than fail the page
         app.logger.exception("eagle eye file can't be read")
         upcoming, past, error = [], [], True
-    return render_template("eagle_eye.html", season=season, seasons=seasons, active="eagle",
-                           upcoming=[_ee_card(r) for r in upcoming], past=[_ee_card(r) for r in past[:12]],
+    return render_template("eagle_eye.html", season=season, seasons=seasons, active="eagle", tab="next",
+                           upcoming=[_ee_card(r) for r in upcoming], n_past=len(past),
+                           read_error=error, runs=ee.RUNS, test=settings.MODEL_TEST)
+
+
+def _pct(a, b):
+    return round(100 * a / b) if b else None
+
+
+@app.route("/eagle-eye/past")
+def eagle_eye_past():
+    """Past games: the live record (frozen pre-kickoff runs only) and, kept apart, the re-run tests."""
+    season, seasons = pick_season()
+    past, error = _ee_past()
+    rows, tally = ee.ledger(past, ee.finals(sc.schedule()))
+    t = ee.tests()
+    tested = None
+    if t:
+        live_ids = {r["game_id"] for r in rows}
+        recent = []
+        for g in reversed(t["recent"]):
+            if g["game_id"] in live_ids:
+                continue  # one game, one place: a saved game shows only in the live record
+            fav = g["home"] if g["home_win"] >= 50 else g["away"]
+            winner = g["home"] if g["result"] > 0 else g["away"] if g["result"] < 0 else None
+            book_fav = (g["home"] if g["spread_line"] > 0 else g["away"]) if g["spread_line"] else None
+            recent.append(dict(g, fav=fav, fav_pct=max(g["home_win"], 100 - g["home_win"]), winner=winner,
+                               fav_right=None if winner is None else fav == winner,
+                               book_fav=book_fav, book_right=None if not (winner and book_fav) else book_fav == winner,
+                               in_range=g["total_lo"] <= g["total"] <= g["total_hi"]))
+        tested = dict(t, fav_pct=_pct(t["fav_won"], t["decided"]), book_pct=_pct(t["book_won"], t["book_games"]),
+                      range_pct=_pct(t["in_range"], t["games"]), recent=recent[:12])
+    live = dict(tally, fav_pct=_pct(tally["fav_won"], tally["decided"]),
+                book_pct=_pct(tally["book_won"], tally["book_games"]),
+                range_pct=_pct(tally["in_range"], tally["games"]))
+    return render_template("eagle_eye_past.html", season=season, seasons=seasons, active="eagle", tab="past",
+                           rows=rows, cards=[_ee_card(r) for r in rows[:12]], live=live, tested=tested, et=_et,
                            read_error=error, runs=ee.RUNS, test=settings.MODEL_TEST)
 
 

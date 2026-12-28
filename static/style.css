@@ -1436,3 +1436,8 @@ body.term .search { min-width: 0; max-width: min(260px, 100%); }
 /* Tables follow their panel's width, not the window's. */
 .eep { container-type: inline-size; }
 @container (max-width: 680px) { .ee-table .hide-phone { display: none; } .ee-table th, .ee-table td { white-space: normal; } }
+
+/* Leader names wrap to a second line instead of being cut off (iPad portrait, QA PR 48). */
+.leader-list .who { white-space: normal; overflow: visible; text-overflow: clip; }
+.leader-list .tm { white-space: nowrap; }
+.ee-table .nw { white-space: nowrap; }

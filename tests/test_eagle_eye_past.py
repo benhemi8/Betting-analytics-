@@ -94,7 +94,7 @@ def test_page_waits_for_the_final_then_grades(page):
     assert "Saved Sun Dec 27, 8:07 PM ET" in html      # the real save time, not the freeze time
     assert "Waiting on the final. Not graded yet." in html
     html = page([rec()], [("2026_16_JAX_DAL", 20, 27)])
-    assert "<b>1-0</b>" in html and "JAX 27, DAL 20" in html and ">Right<" in html
+    assert "<b>1-0</b>" in html and "JAX 27,</span> <span class=\"nw\">DAL 20" in html and ">Right<" in html
     assert "The book's favorite on the same games: 1-0" in html
     assert 'class="hit"' in html and "<b>final</b>" in html   # the frozen card marks how it ended
 
@@ -124,3 +124,27 @@ def test_tabs_link_both_views(page):
     assert 'aria-current="page">Past games' in html
     nxt = webapp.app.test_client().get("/eagle-eye").data.decode()
     assert 'aria-current="page">Coming up' in nxt and "/eagle-eye/past" in nxt
+
+
+def test_a_run_saved_after_the_freeze_never_counts():
+    late = dict(rec("2026_16_CIN_IND", "IND", "CIN", saved=KICK + datetime.timedelta(hours=1)),
+                preview=False, is_frozen=True)
+    edge = dict(rec("2026_16_A_B", "B", "A", saved=KICK - ee.FREEZE), preview=False, is_frozen=True)
+    rows, t = ee.ledger([late, edge], {"2026_16_CIN_IND": (10, 41), "2026_16_A_B": (10, 41)})
+    assert [r["game_id"] for r in rows] == ["2026_16_A_B"] and t["games"] == 1
+
+
+def test_book_count_uses_the_same_games_as_eagle_eye():
+    even = dict(rec("2026_16_E_F", "F", "E", margin=0.0), preview=False, is_frozen=True)
+    even["home_win"] = even["away_win"] = 50.0
+    done = dict(rec(), preview=False, is_frozen=True)
+    rows, t = ee.ledger([even, done], {"2026_16_E_F": (24, 17), "2026_16_JAX_DAL": (20, 27)})
+    assert t["games"] == 2 and t["decided"] == 1 and t["book_games"] == 1
+
+
+def test_an_even_tested_game_has_no_favorite(page, monkeypatch):
+    t = dict(ee.tests())
+    g = dict(t["recent"][-1], home_win=50.0)
+    monkeypatch.setattr(ee, "tests", lambda: dict(t, recent=t["recent"][:-1] + [g]))
+    rest = page(None).split('id="ee-recent"', 1)[1]
+    assert ">Even<" in rest and "No favorite" in rest

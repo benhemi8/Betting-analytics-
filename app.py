@@ -78,6 +78,8 @@ def helpers():
     def team_color(abbr):
         return ns.TEAMS.get(abbr, ("", "#555"))[1]
 
+    DARK_INK_LUM = 0.0143
+
     def team_ink(color):
         """Dark text on light team colors (Steelers gold, Dolphins aqua), white on the rest."""
         try:
@@ -87,7 +89,8 @@ def helpers():
             return "#fff"
         lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in (r, g, b)]
         lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
-        return "#14231b" if (lum + 0.05) / 0.05 > 1.05 / (lum + 0.05) else "#fff"
+        # Compare against the dark ink actually used (#14231b, luminance about 0.0143), not pure black.
+        return "#14231b" if (lum + 0.05) / (DARK_INK_LUM + 0.05) > 1.05 / (lum + 0.05) else "#fff"
 
     return dict(fmt=fmt, TEAMS=ns.TEAMS, rank_cls=rank_cls, initials=initials, team_color=team_color, team_ink=team_ink,
                 COND_ICONS=COND_ICONS, heat=gv.heat, MM_SHORT=MM_SHORT, kickoff=sc.kickoff_label, week_label=sc.week_label,
@@ -614,6 +617,11 @@ def _et(iso):
     return t.strftime("%a %b %-d, %-I:%M %p")
 
 
+def _utcnow():
+    """The current time; tests set it so pages that depend on the clock stay checkable."""
+    return pd.Timestamp.now(tz="UTC")
+
+
 def _first_results(d, now):
     """When the first graded games should show: the 10:00 UTC refresh after the earliest saved game ends."""
     ko = pd.to_datetime(d["kickoff_utc"], utc=True, errors="coerce").dropna()
@@ -691,7 +699,7 @@ def _read_record():
 @app.route("/record")
 def record():
     season, seasons = pick_season()
-    now = pd.Timestamp.now(tz="UTC")
+    now = _utcnow()
     try:
         d, rows, old_rows, summ = _read_record()
     except Exception:  # a damaged or half-written file: say so rather than fail the page
@@ -775,11 +783,11 @@ def eagle_eye_past():
         for g in reversed(t["recent"]):
             if g["game_id"] in live_ids:
                 continue  # one game, one place: a saved game shows only in the live record
-            fav = g["home"] if g["home_win"] >= 50 else g["away"]
+            fav = g["home"] if g["home_win"] > 50 else g["away"] if g["home_win"] < 50 else None  # same rule as the live record
             winner = g["home"] if g["result"] > 0 else g["away"] if g["result"] < 0 else None
             book_fav = (g["home"] if g["spread_line"] > 0 else g["away"]) if g["spread_line"] else None
             recent.append(dict(g, fav=fav, fav_pct=max(g["home_win"], 100 - g["home_win"]), winner=winner,
-                               fav_right=None if winner is None else fav == winner,
+                               fav_right=None if winner is None or fav is None else fav == winner,
                                book_fav=book_fav, book_right=None if not (winner and book_fav) else book_fav == winner,
                                in_range=g["total_lo"] <= g["total"] <= g["total_hi"]))
         tested = dict(t, fav_pct=_pct(t["fav_won"], t["decided"]), book_pct=_pct(t["book_won"], t["book_games"]),

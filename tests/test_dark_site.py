@@ -59,3 +59,29 @@ def test_light_team_colours_get_dark_badge_letters():
     html = webapp.app.test_client().get("/teams").data.decode()
     assert 'style="--team: #FFB612; --team-ink: #14231b"' in html      # Steelers gold
     assert re.search(r'--team: #0B162A; --team-ink: #fff', html)        # Bears navy keeps white
+
+
+def _lum(h):
+    h = h.lstrip("#")
+    h = "".join(c * 2 for c in h) if len(h) == 3 else h
+    c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def _ratio(a, b):
+    a, b = _lum(a), _lum(b)
+    return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+
+
+def test_team_ink_picks_the_clearer_of_our_dark_ink_and_white():
+    import nfl_stats as ns
+    with webapp.app.test_request_context():
+        ctx = {}
+        for proc in webapp.app.template_context_processors[None]:
+            ctx.update(proc())
+    for team, (_, color) in ns.TEAMS.items():
+        ink = ctx["team_ink"](color)
+        other = "#fff" if ink == "#14231b" else "#14231b"
+        assert _ratio(color, ink) >= _ratio(color, other), team
+    assert ctx["team_ink"](ns.TEAMS["LAC"][1]) == "#fff"   # was dark at 3.81:1 against pure black

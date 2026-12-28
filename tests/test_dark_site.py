@@ -1,4 +1,5 @@
 """Step 3 of the terminal: every page uses the dark palette, and the line panel never says a bare 'None'."""
+import re
 import pytest
 
 import app as webapp
@@ -34,3 +35,27 @@ def test_week_strip_never_says_none():
     if 'class="tape"' in html:
         strip = html.split('class="tape"')[1].split("</nav>")[0]
         assert "None" not in strip
+
+
+def _contrast(a, b):
+    def lum(c):
+        c = [x / 255 for x in c]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_field_zone_text_reads_at_every_rank():
+    import gameview as gv
+    marker, panel, dark, light = (243, 220, 69), (28, 48, 39), (20, 35, 27), (233, 237, 229)
+    for rank in range(1, 33):
+        a = gv.heat(rank)
+        bg = tuple(round(marker[i] * a + panel[i] * (1 - a)) for i in range(3))
+        assert _contrast(bg, dark if rank > 18 else light) >= 4.5, rank
+
+
+def test_light_team_colours_get_dark_badge_letters():
+    html = webapp.app.test_client().get("/teams").data.decode()
+    assert 'style="--team: #FFB612; --team-ink: #14231b"' in html      # Steelers gold
+    assert re.search(r'--team: #0B162A; --team-ink: #fff', html)        # Bears navy keeps white

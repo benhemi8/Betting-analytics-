@@ -36,7 +36,7 @@
         <tbody>
         {% for t in rows %}
         <tr>
-          <td><a class="team-cell" href="{{ url_for('team', abbr=t.team, season=season) }}" style="--team: {{ t.color }}"><span class="badge-team xs">{{ t.team }}</span><span class="tn">{{ t.name.split(' ')[-1] }}</span></a></td>
+          <td><a class="team-cell" href="{{ url_for('team', abbr=t.team, season=season) }}" style="--team: {{ t.color }}; --team-ink: {{ team_ink(t.color) }}"><span class="badge-team xs">{{ t.team }}</span><span class="tn">{{ t.name.split(' ')[-1] }}</span></a></td>
           <td class="num"><b>{{ t.wins }}-{{ t.losses }}{% if t.ties %}-{{ t.ties }}{% endif %}</b></td>
           {% set diff = (t.pf - t.pa)|int %}<td class="num {{ 'pos' if diff > 0 else 'neg' if diff < 0 }}">{{ '%+d'|format(diff) }}</td>
         </tr>
@@ -58,7 +58,7 @@
     <tbody>
     {% for t in table %}
     <tr>
-      <td><a class="team-cell" href="{{ url_for('team', abbr=t.team, season=season) }}" style="--team: {{ t.color }}"><span class="dot"></span>{{ t.name }}</a></td>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=t.team, season=season) }}" style="--team: {{ t.color }}; --team-ink: {{ team_ink(t.color) }}"><span class="dot"></span>{{ t.name }}</a></td>
       <td class="num" data-v="{{ t.wins - t.losses }}">{{ t.wins }}-{{ t.losses }}{% if t.ties %}-{{ t.ties }}{% endif %}</td>
       <td class="num">{{ fmt(t.off_ppg) }}</td><td class="num">{{ fmt(t.def_ppg) }}</td><td class="num">{{ fmt(t.off_ypg) }}</td>
       <td class="num">{{ fmt(t.off_pass_ypg) }}</td><td class="num">{{ fmt(t.off_rush_ypg) }}</td>

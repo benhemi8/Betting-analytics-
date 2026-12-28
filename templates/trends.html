@@ -52,7 +52,7 @@
       </div>
     </div>
     <div class="team-chips" id="rkTeams">
-      {% for a, info in TEAMS|dictsort %}<button data-t="{{ a }}" style="--team: {{ info[1] }}" class="{{ 'on' if a in picked }}">{{ a }}</button>{% endfor %}
+      {% for a, info in TEAMS|dictsort %}<button data-t="{{ a }}" style="--team: {{ info[1] }}; --team-ink: {{ team_ink(info[1]) }}" class="{{ 'on' if a in picked }}">{{ a }}</button>{% endfor %}
     </div>
     <div class="chart-box tall"><canvas id="rkChart"></canvas></div>
     <p class="hint" style="margin:8px 0 0">Tap teams to add or remove them (up to 6). In a bye week a team keeps its numbers from the week before.</p>
@@ -69,7 +69,7 @@
     <tbody>
     {% for r in rows %}
     <tr>
-      <td><a class="team-cell" href="{{ url_for('team', abbr=r.team, season=season) }}#form" style="--team: {{ r.color }}"><span class="dot"></span>{{ r.name }}</a></td>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=r.team, season=season) }}#form" style="--team: {{ r.color }}; --team-ink: {{ team_ink(r.color) }}"><span class="dot"></span>{{ r.name }}</a></td>
       <td class="form" data-v="{{ r.form.count('W') }}">{% for c in r.form %}<span class="res {{ c }}">{{ c }}</span>{% endfor %}</td>
       <td class="num">{{ fmt(r.pf) }}</td><td class="num" data-v="{{ r.pf_d }}">{{ delta(r.pf_d, true, '%.1f') }}</td>
       <td class="num">{{ fmt(r.pa) }}</td><td class="num" data-v="{{ r.pa_d }}">{{ delta(r.pa_d, false, '%.1f') }}</td>

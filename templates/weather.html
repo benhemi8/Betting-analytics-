@@ -40,7 +40,7 @@
     <tbody>
     {% for t in team_rows %}
     <tr>
-      <td><a class="team-cell" href="{{ url_for('team', abbr=t.abbr) }}" style="--team: {{ TEAMS[t.abbr][1] }}"><span class="dot"></span>{{ TEAMS[t.abbr][0] }}</a></td>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=t.abbr) }}" style="--team: {{ TEAMS[t.abbr][1] }}; --team-ink: {{ team_ink(TEAMS[t.abbr][1]) }}"><span class="dot"></span>{{ TEAMS[t.abbr][0] }}</a></td>
       {% for c in conditions %}{% set s = t.splits.get(c) %}
       {% if s and s.games %}
         {% set pct = s.wins / s.games %}

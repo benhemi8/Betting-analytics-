@@ -95,7 +95,12 @@ def heat(rank, n=32):
     """Fill strength 0-1 for a zone: brighter where the defense ranks worse."""
     if not rank:
         return 0.0
-    return round(0.05 + 0.9 * ((rank - 1) / max(n - 1, 1)) ** 1.6, 2)
+    a = 0.05 + 0.9 * ((rank - 1) / max(n - 1, 1)) ** 1.6
+    # Text turns dark from rank 19 (templates use rank > 18). Around that switch neither light nor dark
+    # text reaches 4.5:1 on the mixed colour, so the fill skips the middle band: up to 0.33 with light
+    # text, 0.53 and up with dark text.
+    a = max(a, 0.53) if rank > 18 else min(a, 0.33)
+    return round(a, 2)
 
 
 def form(season, team, last=5):

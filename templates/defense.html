@@ -64,7 +64,7 @@
     <tbody>
     {% for r in d|sort(attribute='ppg') %}
     <tr>
-      <td><a class="team-cell" href="{{ url_for('team', abbr=r.team, season=season) }}#defense" style="--team: {{ r.color }}"><span class="dot"></span>{{ r.name }}</a></td>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=r.team, season=season) }}#defense" style="--team: {{ r.color }}; --team-ink: {{ team_ink(r.color) }}"><span class="dot"></span>{{ r.name }}</a></td>
       {% for key, label, group, spec in metrics %}
       <td class="num" data-g="{{ group }}" data-v="{{ r[key ~ '_rank'] }}"><span class="heat-cell {{ rank_cls(r[key ~ '_rank'], n_teams) }}">{{ fmt(r[key], spec) }}</span></td>
       {% endfor %}

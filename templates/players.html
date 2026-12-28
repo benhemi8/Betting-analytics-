@@ -45,7 +45,7 @@
     {% for r in rows %}
     <tr data-role="{{ r.role }}" data-q="{{ r.name|lower }} {{ r.team|lower }} {{ (TEAMS[r.team][0] if r.team in TEAMS else '')|lower }}">
       <td><a href="{{ url_for('player', pid=r.player_id, season=season) }}"><b>{{ r.name }}</b></a></td>
-      <td><a class="team-cell" href="{{ url_for('team', abbr=r.team, season=season) }}" style="--team: {{ team_color(r.team) }}"><span class="dot"></span>{{ r.team }}</a></td>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=r.team, season=season) }}" style="--team: {{ team_color(r.team) }}; --team-ink: {{ team_ink(team_color(r.team)) }}"><span class="dot"></span>{{ r.team }}</a></td>
       {% if simple %}
       <td class="muted">{{ {'Passer': 'Quarterback', 'Runner': 'Runner', 'Receiver': 'Receiver'}.get(r.role, r.role) }}</td>
       {% set yds = (r.pass_yds + r.rush_yds if r.role == 'Passer' else r.scrim_yds)|int %}{% set tds = (r.pass_td + r.rush_td + r.rec_td)|int %}

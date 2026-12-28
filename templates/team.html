@@ -3,7 +3,7 @@
 {% macro rank(r) %}<span class="rank {{ rank_cls(r, n_teams) }}">#{{ r }} of {{ n_teams }}</span>{% endmacro %}
 {% macro ord(n) %}{{ n }}{{ 'th' if 10 < n % 100 < 14 else {1:'st',2:'nd',3:'rd'}.get(n % 10, 'th') }}{% endmacro %}
 {% block content %}
-<div style="--team: {{ row.color }}">
+<div style="--team: {{ row.color }}; --team-ink: {{ team_ink(row.color) }}">
 
 {% include "_team_hero.html" %}
 
@@ -328,7 +328,7 @@
     {% for g in log %}
     <tr>
       <td class="muted">{{ g.week }}</td>
-      <td><a class="team-cell" href="{{ url_for('team', abbr=g.opponent, season=season) }}" style="--team: {{ TEAMS[g.opponent][1] if g.opponent in TEAMS else '#555' }}"><span class="faint" style="width:14px">{{ '' if g.is_home else '@' }}</span><span class="dot"></span>{{ TEAMS[g.opponent][0] if g.opponent in TEAMS else g.opponent }}</a></td>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=g.opponent, season=season) }}" style="--team: {{ TEAMS[g.opponent][1] if g.opponent in TEAMS else '#555' }}; --team-ink: {{ team_ink(TEAMS[g.opponent][1] if g.opponent in TEAMS else '#555') }}"><span class="faint" style="width:14px">{{ '' if g.is_home else '@' }}</span><span class="dot"></span>{{ TEAMS[g.opponent][0] if g.opponent in TEAMS else g.opponent }}</a></td>
       <td><span class="res {{ g.result }}">{{ g.result }}</span><b>{{ g.pf|int }}-{{ g.pa|int }}</b></td>
       <td class="num">{{ g.yards|int }}</td><td class="num">{{ fmt(g.ypp, '{:.2f}') }}</td>
       <td><span class="cond">{{ COND_ICONS.get(g.condition, '') }} {{ g.condition }}</span> <span class="faint" style="font-size:.78rem;margin-left:6px">{{ g.weather_desc }}</span></td>

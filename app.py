@@ -78,7 +78,18 @@ def helpers():
     def team_color(abbr):
         return ns.TEAMS.get(abbr, ("", "#555"))[1]
 
-    return dict(fmt=fmt, TEAMS=ns.TEAMS, rank_cls=rank_cls, initials=initials, team_color=team_color,
+    def team_ink(color):
+        """Dark text on light team colors (Steelers gold, Dolphins aqua), white on the rest."""
+        try:
+            h = str(color).lstrip("#")
+            r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+        except (ValueError, TypeError):
+            return "#fff"
+        lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in (r, g, b)]
+        lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+        return "#14231b" if (lum + 0.05) / 0.05 > 1.05 / (lum + 0.05) else "#fff"
+
+    return dict(fmt=fmt, TEAMS=ns.TEAMS, rank_cls=rank_cls, initials=initials, team_color=team_color, team_ink=team_ink,
                 COND_ICONS=COND_ICONS, heat=gv.heat, MM_SHORT=MM_SHORT, kickoff=sc.kickoff_label, week_label=sc.week_label,
                 week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND, fav=favorite_team(),
                 SITE_URL=settings.SITE_URL, DESCRIPTION=settings.DESCRIPTION, simple=view_mode() == "simple",

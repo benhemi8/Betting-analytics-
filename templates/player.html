@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ p.name }} · {{ BRAND }}{% endblock %}
 {% block content %}
-<div style="--team: {{ team_color(p.team) }}">
+<div style="--team: {{ team_color(p.team) }}; --team-ink: {{ team_ink(team_color(p.team)) }}">
 <section class="team-hero">
   <div class="left">
     <span class="badge-team">{{ initials(p.name) }}</span>
@@ -74,7 +74,7 @@
     {% for g in log %}
     <tr>
       <td class="muted">{{ g.week }}</td>
-      <td><a class="team-cell" href="{{ url_for('team', abbr=g.opponent, season=season) }}" style="--team: {{ team_color(g.opponent) }}"><span class="dot"></span>{{ g.opponent }}</a></td>
+      <td><a class="team-cell" href="{{ url_for('team', abbr=g.opponent, season=season) }}" style="--team: {{ team_color(g.opponent) }}; --team-ink: {{ team_ink(team_color(g.opponent)) }}"><span class="dot"></span>{{ g.opponent }}</a></td>
       <td>{% if g.result == g.result %}<span class="res {{ g.result }}">{{ g.result }}</span>{{ g.pf|int }}-{{ g.pa|int }}{% endif %}</td>
       {% if p.att >= 5 %}<td class="num">{{ g.cmp|int }}/{{ g.att|int }}</td><td class="num"><b>{{ g.pass_yds|int }}</b></td><td class="num">{{ g.pass_td|int }}</td><td class="num">{{ g.ints|int }}</td>{% endif %}
       {% if p.car >= 5 %}<td class="num">{{ g.car|int }}</td><td class="num"><b>{{ g.rush_yds|int }}</b></td><td class="num">{{ g.rush_td|int }}</td>{% endif %}

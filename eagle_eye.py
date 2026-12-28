@@ -316,11 +316,19 @@ def grade(rec, final):
     return out
 
 
+def saved_before_freeze(rec):
+    """True when the run was saved at least FREEZE before kickoff (a damaged or hand-edited file can't sneak in)."""
+    try:
+        return _parse(rec["saved_utc"]) <= _parse(rec["kickoff_utc"]) - FREEZE
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def ledger(past, final_scores):
     """The live record from frozen runs only: graded rows (newest first) and the tally."""
     rows, tally = [], dict(games=0, pending=0, decided=0, fav_won=0, book_games=0, book_won=0, in_range=0)
     for rec in past:
-        if rec.get("preview") or not rec.get("is_frozen"):
+        if rec.get("preview") or not rec.get("is_frozen") or not saved_before_freeze(rec):
             continue  # never count a run that wasn't saved and frozen before kickoff
         g = grade(rec, final_scores.get(rec["game_id"]))
         rows.append(dict(rec, grade=g))
@@ -332,7 +340,7 @@ def ledger(past, final_scores):
         if g["fav_right"] is not None:
             tally["decided"] += 1
             tally["fav_won"] += g["fav_right"]
-        if g["book_right"] is not None:
+        if g["book_right"] is not None and g["fav_right"] is not None:  # the same games on both sides
             tally["book_games"] += 1
             tally["book_won"] += g["book_right"]
     return rows, tally

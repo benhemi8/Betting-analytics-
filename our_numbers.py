@@ -66,6 +66,13 @@ def week(season, week):
     return _week(_stamp(), int(season), int(week))
 
 
+def _scheduled_neutral(season, week, home, away):
+    games, _ = _inputs(_stamp())
+    g = games[(games["season"] == season) & (games["week"] == week) & (games["home_team"] == home)
+              & (games["away_team"] == away)]
+    return bool(not g.empty and (g["location"] == "Neutral").any())
+
+
 def game(season, home, away, week=None, neutral=False):
     """Our number for one game: the scheduled game when week is given, otherwise a what-if as of today.
 
@@ -76,7 +83,10 @@ def game(season, home, away, week=None, neutral=False):
     home, away = lm.TEAM_FIX.get(home, home), lm.TEAM_FIX.get(away, away)
     if week is not None:
         found = _week(_stamp(), int(season), int(week)).get((away, home))
-        if found and not neutral:
+        # The saved weekly number already knows where the game is played. Use it whenever the page asks about
+        # the game as scheduled (a neutral-site game such as the Super Bowl included), so a game page always
+        # matches its graded Record row. Only a "what if it were neutral" for a home game is worked out fresh.
+        if found and neutral == _scheduled_neutral(int(season), int(week), home, away):
             return found
     stamp = _stamp()
     games, tg = _inputs(stamp)

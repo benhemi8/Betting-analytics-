@@ -36,7 +36,8 @@ def test_no_file_yet(page):
     assert "48.3%" in html and "49.7%" in html  # the tested record is still shown, on its own
 
 
-def test_saved_but_not_graded_says_when_results_come(page):
+def test_saved_but_not_graded_says_when_results_come(page, monkeypatch):
+    monkeypatch.setattr(webapp, "_utcnow", lambda: pd.Timestamp("2026-12-28T03:00:00Z"))  # before the grading refresh
     html = page([row("2026_16_SF_KC", "2026-12-27T21:25:00Z")])
     assert "No games graded yet" in html
     # 4:25 PM ET kickoff is graded by the 10:00 UTC refresh the next morning, 5 AM Eastern

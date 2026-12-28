@@ -32,9 +32,9 @@
       <tr>
         <td><a href="#ee-{{ r.game_id }}"><b>{{ r.away }} @ {{ r.home }}</b></a><small>Saved {{ et(r.saved_utc) }} ET</small></td>
         <td>{% if g.fav %}{{ g.fav }} {{ '%.0f'|format(g.fav_pct) }}%{% else %}Even{% endif %}</td>
-        <td class="num hide-phone">{{ r.away }} {{ r.away_score[1] }}, {{ r.home }} {{ r.home_score[1] }}</td>
+        <td class="num hide-phone"><span class="nw">{{ r.away }} {{ r.away_score[1] }},</span> <span class="nw">{{ r.home }} {{ r.home_score[1] }}</span></td>
         {% if g.final %}
-        <td class="num">{{ r.away }} {{ g.final[1] }}, {{ r.home }} {{ g.final[0] }}</td>
+        <td class="num"><span class="nw">{{ r.away }} {{ g.final[1] }},</span> <span class="nw">{{ r.home }} {{ g.final[0] }}</span></td>
         <td>{% if not g.fav %}<span class="dim">No favorite</span>{% else %}{{ mark(g.fav_right) }}{% endif %}</td>
         {% else %}
         <td class="num ee-wait" colspan="2"><span class="dim">Waiting on the final. Not graded yet.</span></td>
@@ -79,10 +79,10 @@
       <tr>
         <td class="dim hide-phone">{{ g.week }}</td>
         <td><b>{{ g.away }} @ {{ g.home }}</b></td>
-        <td>{{ g.fav }} {{ '%.0f'|format(g.fav_pct) }}%</td>
-        <td class="num hide-phone">{{ g.away }} {{ g.away_mid }}, {{ g.home }} {{ g.home_mid }}</td>
-        <td class="num">{{ margin(g.winner, g.result) }}</td>
-        <td>{{ mark(g.fav_right) }}</td>
+        <td>{% if g.fav %}{{ g.fav }} {{ '%.0f'|format(g.fav_pct) }}%{% else %}Even{% endif %}</td>
+        <td class="num hide-phone"><span class="nw">{{ g.away }} {{ g.away_mid }},</span> <span class="nw">{{ g.home }} {{ g.home_mid }}</span></td>
+        <td class="num"><span class="nw">{{ margin(g.winner, g.result) }}</span></td>
+        <td>{% if g.fav %}{{ mark(g.fav_right) }}{% else %}<span class="dim">No favorite</span>{% endif %}</td>
         <td class="hide-phone">{% if g.book_fav %}{{ g.book_fav }} {{ mark(g.book_right, 'right', 'wrong') }}{% else %}<span class="dim">Pick'em</span>{% endif %}</td>
         <td class="hide-phone">{{ g.total|int }} {{ mark(g.in_range, 'in', 'out') }}</td>
       </tr>

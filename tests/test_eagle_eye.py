@@ -134,6 +134,10 @@ def test_page_shows_runs_and_the_plain_line(setup, monkeypatch):
     for word in ("lock", "value bet", "edge", "best bet"):
         assert word not in html.lower().replace("block", "")
     assert 'aria-current="page">Eagle Eye' in html
+    text = html.split("<main", 1)[1]
+    for tag in ('data-seed="', 'data-model="'):
+        text = text.replace(tag, "")
+    assert "Seed " not in text and ", model " not in text
 
 
 def test_page_with_damaged_file_still_loads(tmp_path, monkeypatch):

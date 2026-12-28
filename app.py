@@ -192,7 +192,8 @@ def index():
     divisions = {}
     for div, teams in ns.DIVISIONS.items():
         rows = [dict(t.loc[x].to_dict(), team=x) for x in teams if x in t.index]
-        rows.sort(key=lambda r: ((r["wins"] + 0.5 * r["ties"]) / max(r["gp"], 1), r["pf"] - r["pa"]), reverse=True)
+        rows.sort(key=lambda r: ((r["wins"] + 0.5 * r["ties"]) / max(r["wins"] + r["losses"] + r["ties"], 1),
+                                r["pf"] - r["pa"]), reverse=True)
         divisions[div] = rows
     return render_template("index.html", season=season, seasons=seasons, table=table, best=best_record(table), divisions=divisions,
                            leaders=ns.league_leaders(season, n=5), week=ns.last_week(season), active="teams")

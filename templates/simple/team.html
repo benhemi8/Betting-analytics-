@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{# Simple mode team page: the team in plain words, its last games and its key players. #}
+{% block title %}{{ row.name }} · {{ BRAND }}{% endblock %}
+{% macro tag(rank) %}<span class="tag {{ plain.rank_tone(rank, n_teams) }}">{{ plain.rank_word(rank, n_teams) }}</span>{% endmacro %}
+{% block content %}
+{% set N = plain.nick(abbr) %}
+<div style="--team: {{ row.color }}">
+{% include "_team_hero.html" %}
+
+{% if next_game %}
+{% set opp = next_game.away_team if next_game.home_team == abbr else next_game.home_team %}
+<section class="section">
+  <a class="card next-game" href="{{ url_for('matchup', home=next_game.home_team, away=next_game.away_team, season=season) }}">
+    <span class="eyebrow">Next game · {{ week_label(next_game.week) }}</span>
+    <span class="ng-main"><b>{{ 'vs' if next_game.home_team == abbr else 'at' }} {{ TEAMS[opp][0] if opp in TEAMS else opp }}</b>
+      <span class="faint">{{ kickoff(next_game) }} · {{ next_game.stadium }}</span></span>
+    <span class="ng-cta">See the matchup →</span>
+  </a>
+</section>
+{% endif %}
+
+{% set best, worst = plain.best_and_worst(sw.all) %}
+<section class="s30" aria-label="{{ N }} in plain words">
+  <h2>The {{ N }} in plain words</h2>
+  <p class="s30-story">The {{ N }} are {{ row.wins }}-{{ row.losses }}{% if row.ties %}-{{ row.ties }}{% endif %} this season.{% if best %} They're best at {{ best[0].doing }}.{% endif %}</p>
+  <dl class="s30-facts">
+    <div><dt>Scoring</dt><dd>{{ fmt(row.off_ppg, '{:.0f}') }} points a game {{ tag(row.off_ppg_rank) }}</dd></div>
+    <div><dt>Defense</dt><dd>Allows {{ fmt(row.def_ppg, '{:.0f}') }} points a game {{ tag(row.def_ppg_rank) }}</dd></div>
+    <div><dt>Best at</dt><dd><ul class="s-list">{% for i in best %}<li>{{ i.doing|capitalize }} {{ tag(i.rank) }}</li>{% endfor %}</ul></dd></div>
+    {% if worst %}<div><dt>Weakest at</dt><dd><ul class="s-list">{% for i in worst %}<li>{{ i.doing|capitalize }} {{ tag(i.rank) }}</li>{% endfor %}</ul></dd></div>{% endif %}
+  </dl>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Last games</h2></div>
+  <ul class="s-games">
+  {% for g in log|sort(attribute='week', reverse=true) %}
+    {% if loop.index == 6 %}</ul><details class="s-allgames"><summary>All {{ log|length }} games</summary><ul class="s-games">{% endif %}
+    <li><span class="res {{ g.result }}">{{ {'W': 'Won', 'L': 'Lost', 'T': 'Tied'}.get(g.result, g.result) }}</span>
+      <b>{{ g.pf|int }}-{{ g.pa|int }}</b>
+      <span>{{ 'vs' if g.is_home else 'at' }} <a href="{{ url_for('team', abbr=g.opponent, season=season) }}">{{ TEAMS[g.opponent][0] if g.opponent in TEAMS else g.opponent }}</a></span>
+      <small>{{ week_label(g.week) }}</small></li>
+  {% else %}<li class="muted">No games yet.</li>{% endfor %}
+  </ul>{% if log|length > 5 %}</details>{% endif %}
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Key players</h2></div>
+  <ul class="s-players">
+    {% if top.passers %}{% set p = top.passers[0] %}<li><b>{{ p.passer_player_name }}</b> <small>Quarterback</small><span>{{ "{:,}".format(p.yards|int) }} passing yards, {{ p.td|int }} touchdowns, {{ p.ints|int }} interceptions</span></li>{% endif %}
+    {% if top.rushers %}{% set p = top.rushers[0] %}<li><b>{{ p.rusher_player_name }}</b> <small>Top runner</small><span>{{ "{:,}".format(p.yards|int) }} rushing yards, {{ p.td|int }} touchdowns</span></li>{% endif %}
+    {% if top.receivers %}{% set p = top.receivers[0] %}<li><b>{{ p.receiver_player_name }}</b> <small>Top receiver</small><span>{{ p.rec|int }} catches, {{ "{:,}".format(p.yards|int) }} yards, {{ p.td|int }} touchdowns</span></li>{% endif %}
+    {% if top.sacks %}<li><b>{{ top.sacks[0].player }}</b> <small>Top pass rusher</small><span>{{ top.sacks[0].sacks }} sacks</span></li>{% endif %}
+  </ul>
+</section>
+
+{% include "simple/_more.html" %}
+</div>
+{% endblock %}

@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{# Simple mode matchup: the game in 30 seconds, then where it's decided, then the two teams in plain words. #}
+{% block title %}{{ away }} at {{ home }} · {{ BRAND }}{% endblock %}
+{% macro team_select(name, current, other) %}
+<select class="select" name="{{ name }}" aria-label="{{ name|capitalize }} team" onchange="this.form.submit()">
+  {% for x, info in TEAMS|dictsort(by='value') %}<option value="{{ x }}" {% if x == current %}selected{% endif %} {% if x == other %}disabled{% endif %}>{{ info[0] }}</option>{% endfor %}
+</select>
+{% endmacro %}
+{% macro tag(rank) %}<span class="tag {{ plain.rank_tone(rank, n_teams) }}">{{ plain.rank_word(rank, n_teams) }}</span>{% endmacro %}
+{% block content %}
+{% set A, H = plain.nick(away), plain.nick(home) %}
+<a class="crumb" href="{{ url_for('games', season=season, week=game.week if game else none) }}">{% if game %}{{ week_label(game.week) }}{% else %}This week{% endif %}</a>
+<div class="versus">
+  <a class="side" href="{{ url_for('team', abbr=away, season=season) }}" style="--c: {{ ra.color }}"><span class="big">{{ away }}</span><span class="full">{{ ra.name }}</span><span class="rec">{{ ra.wins }}-{{ ra.losses }}{% if ra.ties %}-{{ ra.ties }}{% endif %}</span></a>
+  <div class="vs-at">{{ 'vs' if neutral else 'at' }}</div>
+  <a class="side r" href="{{ url_for('team', abbr=home, season=season) }}" style="--c: {{ rh.color }}"><span class="big">{{ home }}</span><span class="full">{{ rh.name }}</span><span class="rec">{{ rh.wins }}-{{ rh.losses }}{% if rh.ties %}-{{ rh.ties }}{% endif %}</span></a>
+</div>
+<p class="when">
+  {% if game %}{{ kickoff(game)|replace(' · ', ' at ') }}, {{ game.stadium }}{% if neutral %} (neutral site){% endif %}.{% else %}These teams aren't scheduled to play, so this is a what-if{% if neutral %} at a neutral site{% endif %}.{% endif %}
+</p>
+<details class="change">
+  <summary>Change teams</summary>
+  <form class="cmp-pick pred-pick" method="get">
+    <input type="hidden" name="season" value="{{ season }}">
+    <input type="hidden" name="swap" value="1">
+    {{ team_select('away', away, home) }}
+    <a class="swap" href="{{ url_for('matchup', away=home, home=away, season=season, swap=1) }}" title="Swap home and away" aria-label="Swap home and away">⇄</a>
+    {{ team_select('home', home, away) }}
+  </form>
+</details>
+
+<section class="s30" aria-label="This game in 30 seconds">
+  <h2>In 30 seconds</h2>
+  {% set story = plain.story(home, away, lv.spread if lv else none, keys, n_teams, with_line=false) %}
+  {% if story %}<p class="s30-story">{{ story }}</p>{% endif %}
+  <dl class="s30-facts">
+    <div><dt>Sportsbooks</dt><dd>
+      {% set fv = plain.favored(home, away, lv.spread) if lv else none %}
+      {% if fv %}{{ fv }}{% if lv.total is not none %}, {{ plain.expected_points(lv.total) }}{% endif %}.{% else %}No betting line yet.{% endif %}
+    </dd></div>
+    {% if lv %}
+    <div><dt>Our model</dt><dd>{{ plain.chance(lv.p_home, home, away)|replace('Our model gives', 'Gives')|replace('Our model has', 'Has') }}. Its likeliest score is {{ plain.likely_score(home, away, lv.home_pts, lv.away_pts) }}.
+      <small>Background, not a pick: in testing it didn't beat the sportsbooks. <a href="{{ url_for('record', season=season) }}">How we know</a>.</small></dd></div>
+    {% endif %}
+    <div><dt>Key players out</dt><dd>
+      {% set ns_ = namespace(any=false) %}
+      {% for t in [away, home] %}{% for p in (injuries[t] or []) if p.key %}{% set ns_.any = true %}<span class="hl">{{ p.name }}</span> ({{ plain.nick(t) }} {{ plain.position(p.pos) }}) is {{ p.status|lower }}. {% endfor %}{% endfor %}
+      {% if not ns_.any %}
+        {% if missing.injuries or (injuries[away] is none and injuries[home] is none) %}Injury reports aren't out yet.{% else %}None of either team's top passer, runner or receiver is out.{% endif %}
+      {% endif %}
+    </dd></div>
+    {% set wx = plain.weather(auto_wx) %}
+    {% if wx %}<div><dt>Weather</dt><dd>{{ wx }}.</dd></div>{% endif %}
+  </dl>
+</section>
+
+{% if keys %}
+<section class="section">
+  <div class="section-head"><h2>Where the game is decided</h2></div>
+  <p class="hint" style="margin:-6px 0 16px">Each offense against the defense it faces. The further apart the two marks, the bigger the mismatch.</p>
+  <div class="strips">
+  {% for k in keys %}
+    {% set e = plain.edge(k, n_teams) %}
+    {% set lo = [k.off_rank, k.def_rank]|min %}{% set hi = [k.off_rank, k.def_rank]|max %}{% set span = n_teams - 1 %}
+    <div class="strip">
+      <h3>{{ e.title }}</h3>
+      <p class="say">{{ e.sentence }}{% if e.stronger %} <b>Stronger side: {{ e.stronger }}.</b>{% endif %}</p>
+      <div class="line32">
+        <span class="gap" style="left: {{ (lo - 1) / span * 100 }}%; width: {{ (hi - lo) / span * 100 }}%"></span>
+        <span class="pin top" style="left: {{ (k.off_rank - 1) / span * 100 }}%; --c: {{ team_color(k.off) }}">{{ plain.nick(k.off) }} offense<i></i></span>
+        <span class="pin bot" style="left: {{ (k.def_rank - 1) / span * 100 }}%; --c: {{ team_color(k.deff) }}"><i></i>{{ plain.nick(k.deff) }} defense</span>
+      </div>
+      <div class="ends"><span>Best in the league</span><span>Worst</span></div>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="section-head"><h2>The two teams</h2></div>
+  {% set fa, fh = plain.form(weekly[away]), plain.form(weekly[home]) %}
+  {% macro leader(rows, key) %}{% if rows %}{{ rows[0][key] }} <small>{{ "{:,}".format(rows[0].yards|int) }} yds</small>{% else %}<span class="muted">-</span>{% endif %}{% endmacro %}
+  <table class="s-teams">
+    <thead><tr><th></th><th><span class="chip" style="background: {{ ra.color }}"></span>{{ A }}</th><th><span class="chip" style="background: {{ rh.color }}"></span>{{ H }}</th></tr></thead>
+    <tbody>
+      <tr><th>Record</th><td>{{ ra.wins }}-{{ ra.losses }}{% if ra.ties %}-{{ ra.ties }}{% endif %}</td><td>{{ rh.wins }}-{{ rh.losses }}{% if rh.ties %}-{{ rh.ties }}{% endif %}</td></tr>
+      <tr><th>Last 5 games</th>{% for f in [fa, fh] %}<td><span class="form" aria-label="{{ f|join(', ') }}">{% for r in f %}<i class="{{ r }}">{{ r }}</i>{% endfor %}</span></td>{% endfor %}</tr>
+      <tr><th>Scoring</th><td>{{ fmt(ra.off_ppg, '{:.0f}') }} pts a game {{ tag(ra.off_ppg_rank) }}</td><td>{{ fmt(rh.off_ppg, '{:.0f}') }} pts a game {{ tag(rh.off_ppg_rank) }}</td></tr>
+      <tr><th>Defense</th><td>Allows {{ fmt(ra.def_ppg, '{:.0f}') }} {{ tag(ra.def_ppg_rank) }}</td><td>Allows {{ fmt(rh.def_ppg, '{:.0f}') }} {{ tag(rh.def_ppg_rank) }}</td></tr>
+      <tr><th>Top passer</th><td>{{ leader(top_a.passers, 'passer_player_name') }}</td><td>{{ leader(top_b.passers, 'passer_player_name') }}</td></tr>
+      <tr><th>Top runner</th><td>{{ leader(top_a.rushers, 'rusher_player_name') }}</td><td>{{ leader(top_b.rushers, 'rusher_player_name') }}</td></tr>
+      <tr><th>Top receiver</th><td>{{ leader(top_a.receivers, 'receiver_player_name') }}</td><td>{{ leader(top_b.receivers, 'receiver_player_name') }}</td></tr>
+    </tbody>
+  </table>
+  <p class="hint">Top 5 and Bottom 5 are out of all {{ n_teams }} teams this season.{% for g in h2h %} They already met in week {{ g.week }}: {{ A }} {{ g.pf|int }}, {{ H }} {{ g.pa|int }}.{% endfor %}</p>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2>Injury report</h2></div>
+  <div class="s-inj">
+  {% for t in [away, home] %}
+    <div>
+      <h3>{{ TEAMS[t][0] }}</h3>
+      {% set lst = injuries[t] %}
+      {% if missing.injuries or lst is none %}<p class="muted">{% if game %}The {{ week_label(game.week) }} report isn't out yet. Teams file it during game week.{% else %}No report, since these teams aren't playing each other.{% endif %}</p>
+      {% elif not lst %}<p class="muted">Nobody is listed as out or as a maybe.</p>
+      {% else %}
+        {% for status, words in [('Out', 'Out'), ('Doubtful', 'Probably out'), ('Questionable', 'Might not play')] %}
+          {% set group = lst|selectattr('status', 'equalto', status)|list %}
+          {% if group %}<p><b>{{ words }}:</b> {% for p in group %}{% if p.key %}<span class="hl">{{ p.name }}</span>{% else %}{{ p.name }}{% endif %} <small>{{ plain.position(p.pos) }}</small>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+        {% endfor %}
+      {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  <p class="hint">Yellow marks a team's top passer, runner or receiver. Our model doesn't account for injuries other than a quarterback change. The sportsbooks' line usually does.</p>
+</section>
+
+{% include "simple/_more.html" %}
+{% endblock %}

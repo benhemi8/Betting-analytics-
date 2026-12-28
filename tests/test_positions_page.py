@@ -10,7 +10,9 @@ import app as webapp
 
 @pytest.fixture
 def client():
-    return webapp.app.test_client()
+    c = webapp.app.test_client()
+    c.set_cookie("view", "advanced")  # these check the full stat tables, which only Advanced shows
+    return c
 
 
 def fake_table():

@@ -12,6 +12,7 @@ import nfl_stats as ns
 import market as mk
 import live_scores
 import our_numbers as our
+import plain
 import schedule as sc
 import settings
 import situations as sit
@@ -79,7 +80,8 @@ def helpers():
     return dict(fmt=fmt, TEAMS=ns.TEAMS, rank_cls=rank_cls, initials=initials, team_color=team_color,
                 COND_ICONS=COND_ICONS, kickoff=sc.kickoff_label, week_label=sc.week_label,
                 week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND, fav=favorite_team(),
-                SITE_URL=settings.SITE_URL, DESCRIPTION=settings.DESCRIPTION)
+                SITE_URL=settings.SITE_URL, DESCRIPTION=settings.DESCRIPTION, simple=view_mode() == "simple",
+                view=view_mode(), plain=plain)
 
 
 # Weather conditions are shown as words; the old emoji icons read as decoration.
@@ -134,6 +136,32 @@ def favorite():
         resp.set_cookie(FAV_COOKIE, team, max_age=FAV_MAX_AGE, path="/", secure=secure, httponly=True, samesite="Lax")
     else:  # an empty or unknown team clears it
         resp.delete_cookie(FAV_COOKIE, path="/", secure=secure, httponly=True, samesite="Lax")
+    return resp
+
+
+# Simple or Advanced, remembered like the favorite team: one server-set cookie, no account.
+# Simple is the default: plain words for people who don't read stat tables. Advanced is every number.
+VIEW_COOKIE = "view"
+VIEWS = ("simple", "advanced")
+
+
+def view_mode():
+    v = (request.cookies.get(VIEW_COOKIE) or "").lower()
+    return v if v in VIEWS else "simple"
+
+
+def tpl(name):
+    """The Simple version of a page's template when the visitor is in Simple mode and one exists."""
+    return f"simple/{name}" if view_mode() == "simple" else name
+
+
+@app.route("/view", methods=["POST"])
+def set_view():
+    mode = request.form.get("view", "").lower()
+    resp = redirect(_safe_next(request.form.get("next"), url_for("games")), code=303)
+    secure = request.is_secure or request.headers.get("X-Forwarded-Proto", "").lower() == "https"
+    if mode in VIEWS:
+        resp.set_cookie(VIEW_COOKIE, mode, max_age=FAV_MAX_AGE, path="/", secure=secure, httponly=True, samesite="Lax")
     return resp
 
 
@@ -213,7 +241,7 @@ def team(abbr):
     weather_now = ns.weather_splits([season], abbr)
     weather_multi = ns.weather_splits(multi, abbr) if len(multi) > 1 else None
     return render_template(
-        "team.html", abbr=abbr, season=season, seasons=seasons, row=row, n_teams=len(t),
+        tpl("team.html"), abbr=abbr, season=season, seasons=seasons, row=row, n_teams=len(t),
         sw=ns.strengths_weaknesses(season, abbr), top=ns.top_performers(season, abbr),
         td_weeks=ns.td_by_week(season, abbr), log=log,
         weather_now=weather_now, weather_multi=weather_multi,
@@ -402,12 +430,13 @@ def line_view(g, pred):
     out = dict(home_pts=round((pred["total"] + pred["margin"]) / 2, 1),
                away_pts=round((pred["total"] - pred["margin"]) / 2, 1), p_home=pred["p_home"],
                ours=_fmt_spread(home if margin > 0 else away, -abs(margin)) if margin else "Even",
-               our_total=our_total, book=None, total=None, gap=None, tgap=None)
+               our_total=our_total, book=None, total=None, spread=None, gap=None, tgap=None)
     # The book's line the model was graded against (lines_history), else the schedule's.
     spread = pred.get("spread_line") if pred.get("spread_line") is not None else g.get("spread_line")
     total = pred.get("total_line") if pred.get("total_line") is not None else g.get("total_line")
     if spread is not None and spread == spread:  # NaN check
         out["book"] = _fmt_spread(home if spread > 0 else away, -abs(spread)) if spread else "PK"
+        out["spread"] = spread  # home team's view: above 0 means the home team gives points
         out["gap"] = round(abs(margin - spread), 1)
     if total is not None and total == total:
         out["total"] = total
@@ -467,7 +496,7 @@ def games():
     weeks = sc.upcoming_weeks(season)
     common = dict(season=season, seasons=seasons, data_week=ns.last_week(season), active="games")
     if not weeks:
-        return render_template("games.html", weeks=[], cards=[], days={}, left=[], done=[], flagged=[], week=None,
+        return render_template(tpl("games.html"), weeks=[], cards=[], days={}, left=[], done=[], flagged=[], week=None,
                            reports_out=False, missing=_missing_files(), test=settings.MODEL_TEST, **common)
     try:
         week = int(request.args.get("week", weeks[0]))
@@ -493,9 +522,13 @@ def games():
     for c in left:
         days.setdefault(c["g"]["gameday"], []).append(c)
     live = sc.in_game_window([c["g"] for c in cards])  # pages reload every 5 minutes while games are on
+    if view_mode() == "simple":  # the one-line story needs each game's biggest mismatch
+        for c in cards:
+            h, a = c["g"]["home_team"], c["g"]["away_team"]
+            c["keys"] = sc.matchup_keys(season, a, h) if c["home"] and c["away"] else []
     fav = favorite_team()
     fav_card = next((c for c in cards if fav in (c["g"]["home_team"], c["g"]["away_team"])), None) if fav else None
-    return render_template("games.html", weeks=weeks[:6], week=week, cards=cards, days=days, left=left, live=live, live_at=_et(live_at) if live_at else None,
+    return render_template(tpl("games.html"), weeks=weeks[:6], week=week, cards=cards, days=days, left=left, live=live, live_at=_et(live_at) if live_at else None,
                            fav_card=fav_card,
                            done=[c for c in cards if c["done"]], flagged=[c for c in left if c["key_out"]],
                            reports_out=any(r is not None for r in reports.values()),
@@ -680,7 +713,7 @@ def matchup():
     condition = auto_wx["condition"] if cond == "auto" and auto_wx else (cond if cond != "auto" else "Mild (41-79°F)")
     neutral = request.args.get("neutral") == "1" or bool(game and game.get("location") == "Neutral")
     pred = our.game(season, home, away, week=game["week"] if game else None, neutral=neutral)
-    return render_template("matchup.html", season=season, seasons=seasons, home=home, away=away, game=game,
+    return render_template(tpl("matchup.html"), season=season, seasons=seasons, home=home, away=away, game=game,
                            auto_wx=auto_wx, cond=cond, condition=condition, conditions=CONDITION_CHOICES,
                            pred=pred, rh=t.loc[home].to_dict(), ra=t.loc[away].to_dict(),
                            keys=sc.matchup_keys(season, home, away), n_teams=len(t), neutral=neutral,

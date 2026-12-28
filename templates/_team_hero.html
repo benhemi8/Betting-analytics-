@@ -1,0 +1,30 @@
+{# The team page's top block, shared by Simple and Advanced. #}
+<section class="team-hero" data-abbr="{{ abbr }}">
+  <div class="left">
+    <span class="badge-team">{{ abbr }}</span>
+    <div>
+      <div class="eyebrow">{{ season }} season · through week {{ week }}</div>
+      <h1>{{ row.name }}</h1>
+      <div class="record-row">
+        <span class="chip-glass">{{ row.wins }}-{{ row.losses }}{% if row.ties %}-{{ row.ties }}{% endif %}</span>
+        <span class="chip-glass">{{ row.pf|int }} pts for</span>
+        <span class="chip-glass">{{ row.pa|int }} pts against</span>
+      </div>
+    </div>
+  </div>
+  <div class="hero-actions">
+  <select class="select" aria-label="Switch team" onchange="location='/team/'+this.value+'?season={{ season }}'">
+    {% for a, info in TEAMS|dictsort(by='value') %}<option value="{{ a }}" {% if a == abbr %}selected{% endif %}>{{ info[0] }}</option>{% endfor %}
+  </select>
+  <a class="chip-glass btn-link" href="{{ url_for('matchup', away=abbr, season=season) }}">⇄ Matchup</a>
+  <form class="fav-form" method="post" action="{{ url_for('favorite') }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    {% if fav == abbr %}
+    <span class="fav-on">Your team</span>
+    <button class="fav-btn quiet" type="submit" name="team" value="">Remove</button>
+    {% else %}
+    <button class="fav-btn" type="submit" name="team" value="{{ abbr }}">{{ 'Make this my team instead' if fav else 'Make this my team' }}</button>
+    {% endif %}
+  </form>
+  </div>
+</section>

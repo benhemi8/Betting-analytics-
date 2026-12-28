@@ -38,7 +38,9 @@ def test_shown_score_never_favors_the_other_team(margin):
 
 @pytest.fixture
 def client():
-    return webapp.app.test_client()
+    c = webapp.app.test_client()
+    c.set_cookie("view", "advanced")  # these check the full stat tables, which only Advanced shows
+    return c
 
 
 def test_matchup_page_has_no_difference_column(client):

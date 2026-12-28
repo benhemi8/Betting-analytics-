@@ -7,6 +7,8 @@
 #   deploy.sh domain-status  read-only: web apps on the account, DNS and HTTPS for the custom domain
 #   deploy.sh refresh-setup  start the game-day refresh (quick_refresh.py): an always-on task if the plan
 #                            has one, otherwise hourly scheduled tasks; never touches the 10:00 UTC task
+#   deploy.sh odds-key       write $ODDS_API_KEY to ~/nfl-app-state/odds_api_key (mode 600, never printed)
+#                            and restart the always-on refresh task
 #   deploy.sh domain-setup   add NEW_DOMAIN as a second web app serving the same code; never changes
 #                            or deletes an existing web app
 # With SEED_B64 and SEED_SHA256 set, deploy first puts that file at ~/nfl-app-state/track_record.csv,
@@ -308,6 +310,27 @@ restart_refresh() {  # after a release or rollback, so the always-on refresh run
   done
 }
 
+odds_key() {
+  # The key goes runner -> file in $TMP (mode 600, removed on exit) -> PythonAnywhere file API -> mode 600.
+  # It is never put on a command line, in a scheduled task's command, in a log or in an artifact.
+  set +x  # even if someone runs this script with bash -x, the key must not be traced
+  local key keyfile="$TMP/odds_api_key" dest="$H/nfl-app-state/odds_api_key" helper="$H/.nfl-app-odds-key.sh"
+  key=${ODDS_API_KEY:-}
+  key=${key//[$'\r\n\t ']/}
+  [ -n "$key" ] || { echo "::error::The ODDS_API_KEY secret is empty or wasn't passed to this run"; exit 1; }
+  [[ $key =~ ^[A-Za-z0-9_-]{16,128}$ ]] || { echo "::error::ODDS_API_KEY doesn't look like an API key (letters and digits only); nothing written"; exit 1; }
+  ( umask 077; printf '%s\n' "$key" > "$keyfile" )
+  unset key
+  api POST "files/path$dest" -F "content=@$keyfile;filename=odds_api_key" >/dev/null
+  rm -f "$keyfile"
+  echo "Wrote $dest (one line; the key itself is not shown)."
+  # Lock it down on PythonAnywhere: the file API can't set permissions, so a one-off task runs chmod.
+  api POST "files/path$helper" -F "content=@deploy/odds_key.sh;filename=odds_key.sh" >/dev/null
+  run_on_pythonanywhere "$helper" "ODDS KEY OK" "ODDS KEY FAILED" || { api DELETE "files/path$helper" >/dev/null 2>&1 || true; exit 1; }
+  api DELETE "files/path$helper" >/dev/null 2>&1 || echo "::warning::Could not remove $helper (it holds no secret)"
+  restart_refresh
+}
+
 upload_code() {
   # Everything tracked in git except data and dev-only folders.
   local n=0 f
@@ -414,6 +437,10 @@ case "$ACTION" in
   refresh-setup)
     check_access
     refresh_setup
+    ;;
+  odds-key)
+    check_access
+    odds_key
     ;;
   refresh-status)
     check_access

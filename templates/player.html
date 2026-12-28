@@ -23,12 +23,12 @@
     <div class="foot"><span class="rank {{ rank_cls(p.pass_yds_rank, 32) }}">#{{ p.pass_yds_rank }} in NFL</span></div></div>
   <div class="kpi"><div class="label">Completions</div><div class="value">{{ p.cmp|int }}/{{ p.att|int }}</div><div class="foot">{{ fmt(p.cmp / p.att, '{:.1%}') }} · {{ fmt(p.pass_yds / p.att, '{:.1f}') }} yds/att</div></div>
   <div class="kpi"><div class="label">TD / INT</div><div class="value">{{ p.pass_td|int }}<span class="faint" style="font-size:1.1rem"> / {{ p.ints|int }}</span></div><div class="foot">{{ p.sacked|int }} sacks taken</div></div>
-  <div class="kpi"><div class="label">EPA per dropback</div><div class="value">{{ fmt(p.pass_epa / (p.att + p.sacked), '{:+.2f}') }}</div><div class="foot">above 0 is good</div></div>
+  {% if not simple %}<div class="kpi"><div class="label">EPA per dropback</div><div class="value">{{ fmt(p.pass_epa / (p.att + p.sacked), '{:+.2f}') }}</div><div class="foot">above 0 is good</div></div>{% endif %}
   {% endif %}
   {% if p.car >= 5 %}
   <div class="kpi {{ 'feature' if p.role == 'Runner' }}"><div class="label">Rushing yards</div><div class="value">{{ "{:,}".format(p.rush_yds|int) }}</div>
     <div class="foot"><span class="rank {{ rank_cls(p.rush_yds_rank, 32) }}">#{{ p.rush_yds_rank }} in NFL</span> {{ p.car|int }} carries · {{ fmt(p.rush_yds / p.car, '{:.1f}') }} ypc</div></div>
-  <div class="kpi"><div class="label">Rushing TD</div><div class="value">{{ p.rush_td|int }}</div><div class="foot">{{ fmt(p.rush_epa / p.car, '{:+.2f}') }} EPA per carry</div></div>
+  <div class="kpi"><div class="label">Rushing TD</div><div class="value">{{ p.rush_td|int }}</div><div class="foot">{% if simple %}on the ground{% else %}{{ fmt(p.rush_epa / p.car, '{:+.2f}') }} EPA per carry{% endif %}</div></div>
   {% endif %}
   {% if p.tgt >= 5 %}
   <div class="kpi {{ 'feature' if p.role == 'Receiver' }}"><div class="label">Receiving yards</div><div class="value">{{ "{:,}".format(p.rec_yds|int) }}</div>

@@ -22,7 +22,7 @@
       <div class="top"><span class="ico">{{ COND_ICONS.get(r.condition, '') }}</span><span class="faint" style="font-size:.75rem">{{ r.games }} games</span></div>
       <div class="nm">{{ r.condition }}</div>
       <div class="rec">{{ fmt(r.ppg) }} <span class="faint" style="font-size:.85rem;font-weight:600">pts/team</span></div>
-      <div class="ln">{{ fmt(r.ypp, '{:.2f}') }} yds/play · EPA {{ fmt(r.epa, '{:+.3f}') }}</div>
+      <div class="ln">{{ fmt(r.ypp, '{:.1f}' if simple else '{:.2f}') }} yds/play{% if not simple %} · EPA {{ fmt(r.epa, '{:+.3f}') }}{% endif %}</div>
     </div>
     {% endfor %}
   </div>

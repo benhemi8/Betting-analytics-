@@ -5,7 +5,8 @@
   <div>
     <div class="eyebrow">{{ season }} season · through week {{ week }}</div>
     <h1>Defense breakdown</h1>
-    <p class="sub">What every defense gives up against the run, the pass and in the red zone. Ranks are 1 = best defense. Open a team for its zone map and drive results.</p>
+    {% if simple %}<p class="sub">Which defenses are easiest to run on, throw on and score on. Open a team to see its whole defense.</p>
+    {% else %}<p class="sub">What every defense gives up against the run, the pass and in the red zone. Ranks are 1 = best defense. Open a team for its zone map and drive results.</p>{% endif %}
   </div>
   <select class="select" aria-label="Open a team's defense" onchange="if (this.value) location='/team/'+this.value+'?season={{ season }}#defense'">
     <option value="">Open a team's defense</option>
@@ -13,24 +14,30 @@
   </select>
 </section>
 
-<section class="section grid grid-2">
+<section class="section {{ 'grid grid-2' if not simple }}">
+  {% if not simple %}
   <div class="card">
     <h2>Run vs pass defense</h2>
     <p class="small muted">EPA allowed per play. Lower is better, so the best defenses sit bottom left.</p>
     <div class="chart-box tall"><canvas id="defChart"></canvas></div>
   </div>
+  {% endif %}
   <div class="card">
     <h2>Easiest to attack</h2>
     {% set worst_run = d|sort(attribute='ypc', reverse=True) %}
     {% set worst_pass = d|sort(attribute='ypd', reverse=True) %}
     {% set worst_rz = d|sort(attribute='rz', reverse=True) %}
-    {% for title, rows, key, spec in [('On the ground', worst_run, 'ypc', '{:.2f} ypc'), ('Through the air', worst_pass, 'ypd', '{:.2f} yds/dropback'), ('In the red zone', worst_rz, 'rz', '{:.0%} TD')] %}
+    {% set specs = [('On the ground', worst_run, 'ypc', '{:.1f} yards a carry'), ('Through the air', worst_pass, 'ypd', '{:.1f} yards a pass play'), ('Near the goal line', worst_rz, 'rz', '{:.0%} of trips end in a TD')] if simple else [('On the ground', worst_run, 'ypc', '{:.2f} ypc'), ('Through the air', worst_pass, 'ypd', '{:.2f} yds/dropback'), ('In the red zone', worst_rz, 'rz', '{:.0%} TD')] %}
+    {% for title, rows, key, spec in specs %}
     <h3 style="margin-top:14px">{{ title }}</h3>
     <ol class="leader-list">{% for r in rows[:3] %}<li><a class="who" href="{{ url_for('team', abbr=r.team, season=season) }}#defense">{{ r.name }}</a><span class="val">{{ fmt(r[key], spec) }}</span></li>{% endfor %}</ol>
     {% endfor %}
   </div>
 </section>
 
+{% if simple %}
+{% include "simple/_more.html" with context %}
+{% else %}
 <section class="section">
   <div class="card">
     <h2>Most exploitable spots</h2>
@@ -68,6 +75,7 @@
   </div>
   <p class="hint" style="margin-top:8px">Tap a column to sort; it orders teams by rank. Green is top third, red is bottom third.</p>
 </section>
+{% endif %}
 <script src="{{ url_for('static', filename='sort.js') }}"></script>
 <script>
 const rows = {{ d|tojson }};

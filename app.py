@@ -842,6 +842,8 @@ def trends():
     season, seasons = pick_season()
     adjusted = request.args.get("adj", "1") != "0"
     rows = ns.league_trends(season, adjusted=adjusted)
+    for r in rows:  # Simple mode ranks by change in winning margin, which is easier to read than EPA
+        r["margin_d"] = r["pf_d"] - r["pa_d"]
     team = request.args.get("team", "").upper()
     picked = [team] if team in ns.TEAMS else []
     picked += [r["team"] for r in rows[:2] + rows[-1:] if r["team"] not in picked][:3 - len(picked)]

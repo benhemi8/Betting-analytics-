@@ -129,3 +129,26 @@ def test_best_and_worst_do_not_overlap():
     items = [dict(key=f"off_ppg", label="x", rank=r) for r in (1, 2, 3, 4)]
     best, worst = plain.best_and_worst(items)
     assert [i["rank"] for i in best] == [1, 2, 3] and [i["rank"] for i in worst] == [4]
+
+
+def test_simple_insights_and_players_have_no_epa(client):
+    pid = None
+    for path in ("/trends", "/defense", "/players", "/weather", "/positions"):
+        r = client.get(path)
+        assert r.status_code == 200, path
+        text = visible_text(r.data.decode())
+        assert not re.search(r"\bEPA\b", text), path
+        if path == "/players":
+            m = re.search(r'href="/player/([^"?]+)', r.data.decode())
+            pid = m.group(1) if m else None
+    if pid:
+        assert "EPA" not in visible_text(client.get(f"/player/{pid}").data.decode())
+    defense = visible_text(client.get("/defense").data.decode())
+    assert "exploitable" not in defense and "yards a carry" in defense
+
+
+def test_advanced_insights_keep_every_number(client):
+    client.set_cookie("view", "advanced")
+    assert "Rank over time" in client.get("/trends").data.decode()
+    assert "Most exploitable spots" in client.get("/defense").data.decode()
+    assert "Pass yds" in client.get("/players").data.decode()

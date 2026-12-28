@@ -44,7 +44,7 @@
       {% for c in conditions %}{% set s = t.splits.get(c) %}
       {% if s and s.games %}
         {% set pct = s.wins / s.games %}
-        {% set col = '29,107,71' if pct > 0.5 else '168,50,61' if pct < 0.5 else '95,104,98' %}
+        {% set col = '134,201,160' if pct > 0.5 else '238,148,136' if pct < 0.5 else '147,168,154' %}
         {% set alpha = 0.08 + 0.22 * ((pct - 0.5)|abs * 2) %}
         <td data-v="{{ pct }}"><span class="heat" style="background:rgba({{ col }},{{ alpha }});color:rgb({{ col }})">{{ s.wins }}-{{ s.losses }}<small>{{ fmt(s.ppg, '{:.0f}') }} pts</small></span></td>
       {% else %}<td data-v="-1"><span class="faint">-</span></td>{% endif %}
@@ -61,7 +61,7 @@ const icons = {{ COND_ICONS|tojson }};
 if (window.Chart) {
   const ctx = document.getElementById('wChart');
   const g = ctx.getContext('2d').createLinearGradient(0, 0, 0, 240);
-  g.addColorStop(0, '#17221e'); g.addColorStop(1, '#17221e');
+  g.addColorStop(0, '#e9ede5'); g.addColorStop(1, '#e9ede5');
   new Chart(ctx, {
     type: 'bar',
     data: { labels: w.map(r => (icons[r.condition] || '') + ' ' + r.condition),

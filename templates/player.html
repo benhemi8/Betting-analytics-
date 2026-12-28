@@ -89,7 +89,7 @@
 <script>
 const log = {{ log|tojson }};
 if (window.Chart) {
-  const sets = [['pass_yds', 'Passing', '#17221e'], ['rush_yds', 'Rushing', '#1d6b47'], ['rec_yds', 'Receiving', '#b08a00']]
+  const sets = [['pass_yds', 'Passing', '#e9ede5'], ['rush_yds', 'Rushing', '#86c9a0'], ['rec_yds', 'Receiving', '#f3dc45']]
     .filter(([k]) => log.some(g => g[k] > 0))
     .map(([k, label, color]) => ({ label, data: log.map(g => g[k]), backgroundColor: color, borderRadius: 6, maxBarThickness: 44 }));
   new Chart(document.getElementById('ydsChart'), {

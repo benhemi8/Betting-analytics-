@@ -33,18 +33,18 @@
   <script src="{{ url_for('static', filename='chart.umd.js') }}"></script>
   <script>
     if (window.Chart) {
-      Chart.defaults.color = '#5f6862';
-      Chart.defaults.borderColor = 'rgba(23,34,30,0.12)';
+      Chart.defaults.color = '#93a89a';
+      Chart.defaults.borderColor = 'rgba(233,237,229,0.12)';
       Chart.defaults.font.family = 'Archivo, system-ui, sans-serif';
-      Chart.defaults.plugins.tooltip.backgroundColor = '#17221e';
-      Chart.defaults.plugins.tooltip.titleColor = '#f8f8f4';
-      Chart.defaults.plugins.tooltip.bodyColor = '#f8f8f4';
+      Chart.defaults.plugins.tooltip.backgroundColor = '#e9ede5';
+      Chart.defaults.plugins.tooltip.titleColor = '#15251d';
+      Chart.defaults.plugins.tooltip.bodyColor = '#15251d';
       Chart.defaults.plugins.tooltip.padding = 10;
       Chart.defaults.plugins.tooltip.cornerRadius = 2;
     }
   </script>
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}term{% endblock %}">
 <header class="topbar{{ ' has-switch' if simple_enabled }}">
   {% set brand_first, _, brand_rest = BRAND.partition(' ') %}<a class="brand" href="{{ url_for('games', season=season) }}">{{ brand_first }}{% if brand_rest %} <span class="brand-rest">{{ brand_rest }}</span>{% endif %}</a>
   <nav aria-label="Main">

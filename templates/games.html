@@ -12,7 +12,7 @@
   {% set scored = g.home_score == g.home_score and g.home_score is not none %}
   <tr class="{{ 'done' if c.done }}{{ ' has-hl' if c.key_out }}">
     <td class="t">{% if scored %}Final{% elif c.live and c.live.completed %}Final{% elif c.live %}Live{% elif c.state == 'in_progress' %}In progress{% elif c.done %}Final, score pending{% else %}{{ kickoff(g).split('·')[-1]|replace(' ET', '')|trim }}{% endif %}</td>
-    <td class="game"><a href="{{ url_for('matchup', home=g.home_team, away=g.away_team, season=season) }}">
+    <td class="game"><a href="{{ url_for('matchup', home=g.home_team, away=g.away_team, season=season, week=g.week) }}">
       {%- for abbr, r in [(g.away_team, c.away), (g.home_team, c.home)] -%}
       {% if not loop.first %}<span class="at">at</span>{% endif %}<span class="chip" style="background: {{ team_color(abbr) }}"></span><span class="tm">{{ abbr }}</span>
       {%- if scored %}<span class="rec final">{{ (g.away_score if loop.first else g.home_score)|int }}</span>{% elif c.live %}<span class="rec final live">{{ c.live.away_score if loop.first else c.live.home_score }}</span>{% elif r %}<span class="rec">{{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}</span>{% endif %}

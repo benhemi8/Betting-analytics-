@@ -760,7 +760,12 @@ def matchup():
     if home not in t.index or away not in t.index or home == away:
         g = next(iter(sc.week_games(season, (sc.upcoming_weeks(season) or [0])[0])), None)
         home, away = (g["home_team"], g["away_team"]) if g else (t.index[0], t.index[1])
-    game = sc.find_game(season, home, away)
+    game = None
+    wk = request.args.get("week", type=int)
+    if wk:  # a link from a week's list opens that week's game, even one already played
+        game = next((g for g in sc.week_games(season, wk) if {g["home_team"], g["away_team"]} == {home, away}), None)
+    if game is None:
+        game = sc.find_game(season, home, away)
     if game and game["home_team"] != home and "swap" not in request.args:
         home, away = game["home_team"], game["away_team"]  # use the real venue when they're scheduled
     if game and game["home_team"] != home:

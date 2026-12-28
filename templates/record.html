@@ -19,7 +19,7 @@
     {% for r in rows %}
     <tr class="{{ 'done' if r.graded }}">
       <td class="t">{{ r.kickoff or "Kickoff not listed" }}</td>
-      <td class="game"><a href="{{ url_for('matchup', home=r.home, away=r.away, season=season) }}">
+      <td class="game"><a href="{{ url_for('matchup', home=r.home, away=r.away, season=season, week=r.week) }}">
         <span class="chip" style="background: {{ team_color(r.away) }}"></span><span class="tm">{{ r.away }}</span>{% if r.final %}<span class="rec final">{{ ((r.final[1] - r.final[0]) / 2)|int }}</span>{% endif %}<span class="at">at</span><span class="chip" style="background: {{ team_color(r.home) }}"></span><span class="tm">{{ r.home }}</span>{% if r.final %}<span class="rec final">{{ ((r.final[1] + r.final[0]) / 2)|int }}</span>{% endif %}<span class="go" aria-hidden="true">›</span></a></td>
       <td class="num split" data-k="Spread, line when saved">{{ r.book or 'No line yet' }}</td>
       <td class="num ours" data-k="Ours">{{ r.ours or 'Even' }}</td>

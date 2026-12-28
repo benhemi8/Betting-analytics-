@@ -79,7 +79,7 @@ def helpers():
         return ns.TEAMS.get(abbr, ("", "#555"))[1]
 
     return dict(fmt=fmt, TEAMS=ns.TEAMS, rank_cls=rank_cls, initials=initials, team_color=team_color,
-                COND_ICONS=COND_ICONS, kickoff=sc.kickoff_label, week_label=sc.week_label,
+                COND_ICONS=COND_ICONS, heat=gv.heat, MM_SHORT=MM_SHORT, kickoff=sc.kickoff_label, week_label=sc.week_label,
                 week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND, fav=favorite_team(),
                 SITE_URL=settings.SITE_URL, DESCRIPTION=settings.DESCRIPTION, simple=view_mode() == "simple",
                 view=view_mode(), plain=plain, simple_enabled=settings.SIMPLE_MODE_ENABLED)
@@ -577,10 +577,10 @@ def games():
     for c in left:
         days.setdefault(c["g"]["gameday"], []).append(c)
     live = sc.in_game_window([c["g"] for c in cards])  # pages reload every 5 minutes while games are on
-    if view_mode() == "simple":  # the one-line story needs each game's biggest mismatch
-        for c in cards:
-            h, a = c["g"]["home_team"], c["g"]["away_team"]
-            c["keys"] = sc.matchup_keys(season, a, h) if c["home"] and c["away"] else []
+    for c in cards:  # the board's mismatch chips and the books' win chance (Simple's one-line story uses keys too)
+        h, a = c["g"]["home_team"], c["g"]["away_team"]
+        c["keys"] = sc.matchup_keys(season, a, h) if c["home"] and c["away"] else []
+        c["bp"] = gv.implied_home(c["g"].get("home_moneyline"), c["g"].get("away_moneyline"))
     fav = favorite_team()
     fav_card = next((c for c in cards if fav in (c["g"]["home_team"], c["g"]["away_team"])), None) if fav else None
     return render_template(tpl("games.html"), weeks=weeks[:6], week=week, cards=cards, days=days, left=left, live=live, live_at=_et(live_at) if live_at else None,
@@ -738,6 +738,9 @@ def upcoming():
 
 
 CONDITION_CHOICES = ns.WEATHER_ORDER
+# Mismatch names short enough for a chip on the week board.
+MM_SHORT = {"Passing game": "pass", "Running game": "run", "3rd downs": "3rd down", "Red zone": "red zone",
+            "Pass protection vs pass rush": "protection", "Ball security vs takeaways": "ball security"}
 
 
 @app.route("/matchup")

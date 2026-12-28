@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block head_extra %}{% if live %}<meta http-equiv="refresh" content="300">{% endif %}{% endblock %}
+{% block body_class %}term{% endblock %}
 {% block title %}{{ week_label(week) if week else 'This week' }} · {{ BRAND }}{% endblock %}
 {% macro thead() %}
   <thead>
-    <tr><th rowspan="2">Kickoff</th><th rowspan="2">Game</th><th class="grp split" colspan="2">Spread</th><th class="grp split" colspan="2">Total</th><th class="grp split news" rowspan="2">Key players out</th></tr>
-    <tr><th class="num split">Book</th><th class="num">Ours</th><th class="num split">Book</th><th class="num">Ours</th></tr>
+    <tr><th rowspan="2">Kickoff</th><th rowspan="2">Game</th><th class="grp split" colspan="2">Spread</th><th class="grp split" colspan="2">Total</th><th class="grp split bpcol" rowspan="2">Books' win chance</th><th class="grp split mmcol" rowspan="2">Biggest mismatches <small>offense v defense rank</small></th><th class="grp split wxcol" rowspan="2">Weather</th><th class="grp split news" rowspan="2">Key players out</th></tr>
+    <tr><th class="num split">Book</th><th class="num ourcol">Ours</th><th class="num split">Book</th><th class="num ourcol">Ours</th></tr>
   </thead>
 {% endmacro %}
 {% macro row(c, i) %}
@@ -25,6 +26,9 @@
     {% else %}
     <td class="split" colspan="4"></td>
     {% endif %}
+    <td class="num split bp" data-k="Books' win chance">{% if c.bp is not none %}{% if c.bp >= 0.5 %}{{ g.home_team }} {{ (100 * c.bp)|round|int }}%{% else %}{{ g.away_team }} {{ (100 * (1 - c.bp))|round|int }}%{% endif %}{% endif %}</td>
+    <td class="split mm">{% for k in c['keys'][:2] if not c.done %}{% set v = [k.off_rank, k.def_rank]|max %}<span class="chip-mm{{ ' lit' if v > 18 }}" style="--h: {{ heat(v) }}" title="{{ k.label }}: {{ k.off }} offense {{ k.off_rank }}, {{ k.deff }} defense {{ k.def_rank }}">{{ k.off }} {{ MM_SHORT.get(k.label, k.label|lower) }} {{ k.off_rank }} v {{ k.def_rank }}</span>{% endfor %}</td>
+    <td class="split wx">{% if c.wx and not c.done %}{{ c.wx.label }}{% endif %}</td>
     <td class="split news">{% for p in c.key_out %}<span class="hl" style="--i: {{ i + loop.index }}">{{ p.team }} {{ p.pos }} {{ p.name }}</span> <small>{{ p.status|lower }}</small>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
   </tr>
 {% endmacro %}
@@ -80,12 +84,12 @@
   {{ thead() }}
   <tbody>
   {% for day, games in days.items() %}
-    <tr class="dayrow"><th colspan="7">{{ kickoff(games[0].g).split('·')[0]|trim }}</th></tr>
+    <tr class="dayrow"><th colspan="10">{{ kickoff(games[0].g).split('·')[0]|trim }}</th></tr>
     {% for c in games %}{{ row(c, loop.index * 3) }}{% endfor %}
   {% endfor %}
   </tbody>
 </table>
-<p class="slate-note">Book lines are the consensus line from nflverse. Our numbers are the model's margin and total, using games played before this week. Injury reports are the teams' official reports for this week's games. Open a game for the full matchup and every listed injury.{% if not fav %} To see one team's game first every time, open its team page and tap "Make this my team". It's saved on this device only, with no account.{% endif %}</p>
+<p class="slate-note">A mismatch chip reads offense team, what's being matched, then that offense's league rank v the defense's rank (1 is best). The brighter the chip, the lower the weaker of the two ranks. Book lines are the consensus line from nflverse. The books' win chance comes from the moneylines with the book's cut taken out. Our numbers are the model's margin and total, using games played before this week. Injury reports are the teams' official reports for this week's games. Open a game for the full matchup and every listed injury.{% if not fav %} To see one team's game first every time, open its team page and tap "Make this my team". It's saved on this device only, with no account.{% endif %}</p>
 {% endif %}
 
 {% if live_at %}<p class="hint live-note">Live scores from The Odds API, updated {{ live_at }} ET. Final scores are confirmed by nflverse.</p>{% endif %}

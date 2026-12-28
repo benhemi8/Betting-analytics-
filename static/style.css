@@ -1303,3 +1303,53 @@ body.term { --bg: var(--paper); --card: var(--sheet); --card-solid: var(--sheet)
 body.term .duel { background: rgba(233, 237, 229, 0.08); }
 body.term tbody tr:hover { background: rgba(233, 237, 229, 0.03); }
 body.term .cmp-row .val.win b { color: var(--ink); }
+
+/* ---------- Week board (terminal) ---------- */
+body.term .head { padding-top: 18px; }
+body.term .head h1 { font-variation-settings: "wdth" 70; font-weight: 800; }
+body.term .head .what { color: var(--pencil); }
+body.term table.slate { background: var(--sheet); border: 1px solid var(--rule); font-size: 0.92rem; }
+body.term .slate .split { border-left: 1px solid var(--rule); }
+body.term .slate td { padding: 10px 10px; border-top: 1px solid rgba(51, 80, 63, 0.8); }
+body.term .slate th { padding: 8px 10px 6px; }
+body.term .slate th small { display: block; font-weight: 400; color: var(--pencil); font-size: 0.74rem; }
+body.term .slate tr.dayrow th { background: var(--paper); color: var(--ink); }
+body.term .slate tbody tr:not(.dayrow):hover { background: var(--panel2); }
+body.term .slate .num { font-variation-settings: "wdth" 80; }
+body.term .slate td.split.num:not(.ours) { font-weight: 700; }
+body.term .slate .chip { box-shadow: 0 0 0 1px rgba(233, 237, 229, 0.25); }
+body.term .tabs a.on, body.term .tabs button.on { background: var(--ink); color: var(--paper); }
+body.term .tabs a, body.term .tabs button { color: var(--pencil); }
+body.term .fav-pin { border-color: var(--rule); }
+body.term .btn { background: var(--ink); color: var(--paper); }
+.slate td.mm { white-space: normal; min-width: 210px; }
+.chip-mm { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 6px; font-size: 0.78rem; font-weight: 700; white-space: nowrap;
+  border: 1px solid var(--rule); background: rgba(243, 220, 69, var(--h)); color: var(--ink); }
+.chip-mm.lit { color: #14231b; }
+.slate td.wx { color: var(--pencil); font-size: 0.84rem; white-space: normal; min-width: 110px; }
+/* Up to laptop width (1300 px) the board turns each game into a card: kickoff and teams on top, the line under them. */
+@media (max-width: 1300px) {
+  body.term table.slate, body.term .slate tbody, body.term .slate tr, body.term .slate td { display: block; }
+  body.term .slate thead { display: none; }
+  body.term .slate tr { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 14px; padding: 12px 14px; border-top: 1px solid var(--rule); }
+  body.term .slate td, body.term .slate td.split { border: 0; padding: 0; min-width: 0; white-space: normal; }
+  body.term .slate .t { grid-column: 1 / -1; font-size: 0.82rem; }
+  body.term .slate .game { grid-column: 1 / -1; margin-bottom: 4px; }
+  body.term .slate td.num { text-align: left; }
+  body.term .slate td.num::before { content: attr(data-k); display: block; color: var(--pencil); font-size: 0.74rem; font-weight: 400; }
+  body.term .slate td.mm { grid-column: 1 / 4; }
+  body.term .slate td.wx { grid-column: 4 / -1; align-self: center; }
+  body.term .slate td.news { grid-column: 1 / -1; }
+  body.term .slate td:empty { display: none; }
+  body.term .slate tr.dayrow { display: block; padding: 0; border-top: 0; }
+  body.term .slate tr.dayrow th { display: block; padding: 12px 14px 4px; border-top: 1px solid var(--rule); }
+}
+@media (max-width: 700px) {
+  body.term .slate tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  body.term .slate td.ours, body.term .slate td.wx { display: none; }
+  body.term .slate td.mm { grid-column: 1 / -1; }
+}
+@media (max-width: 360px) {
+  .tm-grid .drill td, .tm-grid .drill th { padding: 6px 3px; font-size: 0.8rem; }
+  .tm-grid .drill .bar { display: none; }
+}

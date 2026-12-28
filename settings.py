@@ -19,6 +19,11 @@ MODEL_TEST = dict(
     break_even=52.4,   # % needed to profit at -110
 )
 
+# Simple mode (plain-words pages, templates/simple/ and plain.py) is built but hidden for now: Benjamin asked on
+# 2026-12-28 to hide it while the designer works out directions. With this off, everyone sees Advanced, the
+# top-bar switch is gone and any saved "view" cookie is ignored. Set True to bring it back.
+SIMPLE_MODE_ENABLED = False
+
 # Injury statuses that earn the yellow highlight when they hit one of a team's key players
 # (its leading passer, rusher and receiver this season).
 KEY_INJURY_STATUSES = ("Out", "Doubtful")

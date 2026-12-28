@@ -81,7 +81,7 @@ def helpers():
                 COND_ICONS=COND_ICONS, kickoff=sc.kickoff_label, week_label=sc.week_label,
                 week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND, fav=favorite_team(),
                 SITE_URL=settings.SITE_URL, DESCRIPTION=settings.DESCRIPTION, simple=view_mode() == "simple",
-                view=view_mode(), plain=plain)
+                view=view_mode(), plain=plain, simple_enabled=settings.SIMPLE_MODE_ENABLED)
 
 
 # Weather conditions are shown as words; the old emoji icons read as decoration.
@@ -146,6 +146,8 @@ VIEWS = ("simple", "advanced")
 
 
 def view_mode():
+    if not settings.SIMPLE_MODE_ENABLED:
+        return "advanced"
     v = (request.cookies.get(VIEW_COOKIE) or "").lower()
     return v if v in VIEWS else "simple"
 
@@ -157,6 +159,8 @@ def tpl(name):
 
 @app.route("/view", methods=["POST"])
 def set_view():
+    if not settings.SIMPLE_MODE_ENABLED:
+        abort(404)
     mode = request.form.get("view", "").lower()
     resp = redirect(_safe_next(request.form.get("next"), url_for("games")), code=303)
     secure = request.is_secure or request.headers.get("X-Forwarded-Proto", "").lower() == "https"

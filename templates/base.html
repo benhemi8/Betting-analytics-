@@ -45,7 +45,7 @@
   </script>
 </head>
 <body>
-<header class="topbar">
+<header class="topbar{{ ' has-switch' if simple_enabled }}">
   {% set brand_first, _, brand_rest = BRAND.partition(' ') %}<a class="brand" href="{{ url_for('games', season=season) }}">{{ brand_first }}{% if brand_rest %} <span class="brand-rest">{{ brand_rest }}</span>{% endif %}</a>
   <nav aria-label="Main">
     <a href="{{ url_for('games', season=season) }}" class="{{ 'active' if active == 'games' }}" {% if active == 'games' %}aria-current="page"{% endif %}>This week</a>
@@ -55,10 +55,12 @@
     <a href="{{ url_for('record', season=season) }}" class="{{ 'active' if active == 'record' }}" {% if active == 'record' %}aria-current="page"{% endif %}>Record</a>
     <a href="{{ url_for('eagle_eye_page') }}" class="{{ 'active' if active == 'eagle' }}" {% if active == 'eagle' %}aria-current="page"{% endif %}>Eagle Eye</a>
   </nav>
+  {% if simple_enabled %}
   <form class="viewswitch" method="post" action="{{ url_for('set_view') }}" aria-label="How much detail">
     <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
     <button type="submit" name="view" value="simple" {% if simple %}aria-pressed="true" class="on"{% else %}aria-pressed="false"{% endif %}>Simple</button><button type="submit" name="view" value="advanced" {% if not simple %}aria-pressed="true" class="on"{% else %}aria-pressed="false"{% endif %}>Advanced</button>
   </form>
+  {% endif %}
   {% block season_picker %}{% if not simple %}
   <form method="get">
     <select class="select" name="season" onchange="this.form.submit()" aria-label="Season">

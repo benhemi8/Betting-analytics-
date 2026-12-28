@@ -7,6 +7,12 @@ import app as webapp
 import plain
 
 
+@pytest.fixture(autouse=True)
+def simple_mode_on(monkeypatch):
+    """Simple mode is hidden on the site for now (settings.SIMPLE_MODE_ENABLED); these tests switch it on."""
+    monkeypatch.setattr(webapp.settings, "SIMPLE_MODE_ENABLED", True)
+
+
 @pytest.fixture
 def client():
     return webapp.app.test_client()
@@ -173,3 +179,13 @@ def test_simple_pages_only_script_what_they_show(client):
     assert "rkMetric" not in trends  # the rank-over-time chart and its script are Advanced only
     defense = client.get("/defense").data.decode()
     assert 'id="defChart"' not in defense and "getElementById('defChart'))" in defense
+
+
+def test_hidden_simple_mode_shows_advanced_to_everyone(client, monkeypatch):
+    monkeypatch.setattr(webapp.settings, "SIMPLE_MODE_ENABLED", False)
+    client.set_cookie("view", "simple")  # a cookie saved while Simple was on is ignored
+    for path in ("/", "/team/KC", "/matchup?home=KC&away=DEN", "/trends"):
+        html = client.get(path).data.decode()
+        assert 'class="viewswitch"' not in html and 'class="s30"' not in html, path
+    assert "Stat by stat" in client.get("/matchup?home=KC&away=DEN").data.decode()
+    assert client.post("/view", data={"view": "simple"}).status_code == 404

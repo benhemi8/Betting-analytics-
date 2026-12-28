@@ -1151,7 +1151,7 @@ section.block { margin-top: 48px; }
 body.term {
   --paper: #15251d; --sheet: #1c3027; --ink: #e9ede5; --pencil: #93a89a; --rule: #33503f;
   --panel2: #20372c; --chalk: #e9ede5; --good: #86c9a0; --bad: #ee9488; --warn: #f3dc45;
-  --card-hover: #20372c; --faint: #7f9688;
+  --card-hover: #20372c; --faint: #8ca294;
   background: var(--paper); color: var(--ink);
 }
 body.term main { max-width: 1500px; padding: 0 18px 56px; }
@@ -1363,3 +1363,4 @@ body.term main > :first-child:not(.tape):not(.subnav) { margin-top: 22px; }
 body.term .subnav { max-width: none; }
 body.term .heat-cell.good { background: rgba(134, 201, 160, 0.14); }
 body.term .heat-cell.bad { background: rgba(238, 148, 136, 0.14); }
+body.term .team-chips button.on { color: #15251d; }

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Eagle Eye · {{ BRAND }}{% endblock %}
+{% macro card(r) %}
+<article class="ee-game{{ ' done' if r.past }}">
+  <header class="ee-top">
+    <h2><span class="chip" style="background: {{ team_color(r.away) }}"></span>{{ r.away }} <span class="at">at</span> <span class="chip" style="background: {{ team_color(r.home) }}"></span>{{ r.home }}</h2>
+    <p class="ee-when">{{ r.kickoff }}</p>
+  </header>
+  <p class="ee-state">
+    {%- if r.preview %}Not saved yet. The next refresh saves this run; it keeps updating until 10 minutes before kickoff.
+    {%- elif r.is_frozen %}Frozen at {{ r.saved }}. This run is final and is never rewritten.
+    {%- else %}Run at {{ r.saved }}. Updates with each refresh until 10 minutes before kickoff, then freezes.{% endif %}</p>
+  <dl class="ee-stats">
+    <div><dt>Simulated spread</dt><dd>{{ r.sim_spread_txt }}</dd><small>Book {{ r.book_spread_txt or 'not posted' }}</small></div>
+    <div><dt>Simulated total</dt><dd>{{ '%g'|format(r.sim_total) }}</dd><small>Book {{ '%g'|format(r.total_line) if r.total_line is not none else 'not posted' }}</small></div>
+    <div><dt>Win chance</dt><dd>{{ r.away }} {{ '%.0f'|format(r.away_win) }}%</dd><small>{{ r.home }} {{ '%.0f'|format(r.home_win) }}%</small></div>
+    <div><dt>Typical score</dt><dd>{{ r.away }} {{ r.away_score[1] }}, {{ r.home }} {{ r.home_score[1] }}</dd><small>8 in 10 runs: {{ r.away }} {{ r.away_score[0] }}-{{ r.away_score[2] }}, {{ r.home }} {{ r.home_score[0] }}-{{ r.home_score[2] }}</small></div>
+  </dl>
+  <h3 class="ee-sub">How {{ "{:,}".format(r.runs) }} runs ended</h3>
+  <ul class="ee-bars">
+    {% for label, pct in r.bars %}
+    <li><span class="lbl">{{ label }}</span><span class="bar"><i style="width: {{ (100 * pct / r.top)|round(1) }}%"></i></span><span class="pct">{{ '%.1f'|format(pct) }}%</span></li>
+    {% endfor %}
+  </ul>
+  <p class="ee-foot">Total points in 8 of 10 runs: {{ r.total_range[0] }} to {{ r.total_range[2] }}. Seed {{ r.seed }}, model {{ r.model_version }}.</p>
+</article>
+{% endmacro %}
+{% block content %}
+<div class="head">
+  <div>
+    <p class="what">The {{ BRAND }} team's simulation model</p>
+    <h1>Eagle Eye</h1>
+    <p class="lede">Every prime-time game, played {{ "{:,}".format(runs) }} times from our own team ratings. Each run draws a score for both sides around our model's margin and total, and the page counts how those runs ended. Ties after 60 minutes are split evenly as overtime.</p>
+    <p class="ee-honest">In testing on {{ "{:,}".format(test.games) }} games our model did not beat the betting line, so these runs are not picks and don't point to value.</p>
+  </div>
+</div>
+{% if read_error %}<p class="notice">The saved simulations can't be read right now. Nothing has been lost; the next refresh checks the file again.</p>{% endif %}
+<section>
+  <h2 class="ee-group">Coming up</h2>
+  {% for r in upcoming %}{{ card(r) }}{% else %}<p class="slate-note">No prime-time game in the next eight days. Runs start once the schedule lists one.</p>{% endfor %}
+</section>
+{% if past %}
+<section>
+  <h2 class="ee-group">Already kicked off</h2>
+  <p class="slate-note">These are the frozen runs from before kickoff, kept as they were.</p>
+  {% for r in past %}{{ card(dict(r, past=True)) }}{% endfor %}
+</section>
+{% endif %}
+{% endblock %}

@@ -108,7 +108,14 @@ def main(argv=None):
     args = ap.parse_args(argv)
     while True:
         stamp = datetime.datetime.now(EASTERN).strftime("%Y-%m-%d %H:%M ET")
-        print(f"{stamp} quick refresh: {run_once(force=args.force)}", flush=True)
+        result = run_once(force=args.force)
+        print(f"{stamp} quick refresh: {result}", flush=True)
+        if result == "updated":  # new lines or kickoff times: refresh any prime-time run that isn't frozen yet
+            try:
+                import eagle_eye
+                print(f"{stamp} Eagle Eye: {len(eagle_eye.update())} game(s) rerun", flush=True)
+            except Exception as e:  # noqa: BLE001 - the daily refresh runs it too
+                print(f"{stamp} Eagle Eye: failed ({type(e).__name__})", flush=True)
         try:
             import live_scores
             print(f"{stamp} {live_scores.update()}", flush=True)  # budgeted; does nothing unless a game is on

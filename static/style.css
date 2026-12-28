@@ -1002,3 +1002,33 @@ section.block { margin-top: 48px; }
 .slate tbody tr:not(.dayrow):has(.game a:focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
 .slate .go { color: var(--pencil); margin-left: 10px; font-weight: 400; }
 .what { margin: 0 0 6px; font-size: 1.02rem; font-weight: 600; color: var(--ink); max-width: 60ch; }
+
+/* Eagle Eye simulations */
+.ee-honest { margin: 12px 0 0; max-width: 64ch; color: var(--ink); font-weight: 600; }
+.ee-group { font-variation-settings: var(--narrow); font-size: 1.35rem; margin: 30px 0 12px; }
+.ee-game { background: var(--sheet); border: 1.5px solid var(--ink); padding: 16px 18px 14px; margin: 0 0 18px; }
+.ee-game.done { border-color: var(--rule); }
+.ee-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.ee-top h2 { margin: 0; font-size: 1.3rem; font-variation-settings: var(--narrow); }
+.ee-top .chip { margin-right: 6px; }
+.ee-top .at { color: var(--pencil); font-weight: 400; margin: 0 4px; }
+.ee-when { margin: 0; color: var(--pencil); }
+.ee-state { margin: 6px 0 14px; color: var(--pencil); font-size: 0.92rem; }
+.ee-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 0 0 16px; border-top: 1px solid var(--rule); }
+.ee-stats div { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rule); }
+.ee-stats div + div { padding-left: 12px; border-left: 1px solid var(--rule); }
+.ee-stats dt { color: var(--pencil); font-size: 0.85rem; }
+.ee-stats dd { margin: 2px 0 0; font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; font-variation-settings: var(--narrow); }
+.ee-stats small { color: var(--pencil); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.ee-sub { font-size: 0.95rem; margin: 0 0 6px; }
+.ee-bars { list-style: none; margin: 0; padding: 0; }
+.ee-bars li { display: grid; grid-template-columns: 9.5em 1fr 3.6em; align-items: center; gap: 10px; padding: 3px 0; font-size: 0.92rem; }
+.ee-bars .bar { height: 10px; background: var(--paper); }
+.ee-bars .bar i { display: block; height: 100%; background: var(--ink); }
+.ee-bars .pct { text-align: right; font-variant-numeric: tabular-nums; }
+.ee-foot { margin: 10px 0 0; color: var(--pencil); font-size: 0.82rem; }
+@media (max-width: 640px) {
+  .ee-stats { grid-template-columns: 1fr 1fr; }
+  .ee-stats div:nth-child(3) { padding-left: 0; border-left: 0; }
+  .ee-bars li { grid-template-columns: 8.2em 1fr 3.3em; gap: 8px; }
+}

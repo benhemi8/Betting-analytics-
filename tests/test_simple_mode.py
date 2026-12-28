@@ -152,3 +152,11 @@ def test_advanced_insights_keep_every_number(client):
     assert "Rank over time" in client.get("/trends").data.decode()
     assert "Most exploitable spots" in client.get("/defense").data.decode()
     assert "Pass yds" in client.get("/players").data.decode()
+
+
+@pytest.mark.parametrize("p,words", [(0.71, "about a 7 in 10"), (0.8, "about an 8 in 10"), (0.84, "about an 8 in 10"),
+                                     (0.9, "about a 9 in 10"), (0.95, "better than a 9 in 10"),
+                                     (0.99, "better than a 9 in 10"), (0.03, "less than a 1 in 10")])
+def test_in_ten_reads_naturally_and_never_sounds_certain(p, words):
+    assert plain.in_ten(p) == words
+    assert "10 in 10" not in plain.chance(0.97, "DEN", "KC")

@@ -93,8 +93,15 @@ def rank_tone(rank, n=32):
 
 def in_ten(p):
     """0.71 -> 'about 7 in 10'. Plainer than a percentage for most people."""
-    k = round(10 * float(p))
-    return "about an even" if k == 5 else f"about a {k} in 10"
+    p = float(p)
+    if p >= 0.95:  # "10 in 10" would sound certain; nothing in football is
+        return "better than a 9 in 10"
+    if p <= 0.05:
+        return "less than a 1 in 10"
+    k = round(10 * p)
+    if k == 5:
+        return "about an even"
+    return f"about {'an' if k == 8 else 'a'} {k} in 10"
 
 
 def favored(home, away, spread):

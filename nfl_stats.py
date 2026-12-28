@@ -238,8 +238,46 @@ def _side_stats(df, team_col):
     return out
 
 
-@lru_cache(maxsize=4)
+def _schedule_stamp():
+    path = os.path.join(DATA_DIR, "schedule.csv")
+    return os.path.getmtime(path) if os.path.exists(path) else 0
+
+
+@lru_cache(maxsize=2)
+def _schedule_finals(_stamp):
+    """Regular-season games with a final score in data/schedule.csv (scores land within minutes)."""
+    path = os.path.join(DATA_DIR, "schedule.csv")
+    if not os.path.exists(path):
+        return pd.DataFrame(columns=["game_id", "season", "home_team", "away_team", "home_score", "away_score"])
+    s = pd.read_csv(path, usecols=["game_id", "season", "game_type", "home_team", "away_team",
+                                   "home_score", "away_score"])
+    return s[(s["game_type"] == "REG") & s["home_score"].notna() & s["away_score"].notna()]
+
+
 def team_table(season):
+    """team_table_stats, with wins, losses and ties also counting games that have a final
+    score in the schedule but are not in the play-by-play yet. Stats stay play-by-play only."""
+    return _team_table_with_finals(season, _schedule_stamp())
+
+
+@lru_cache(maxsize=4)
+def _team_table_with_finals(season, stamp):
+    t = team_table_stats(season)
+    f = _schedule_finals(stamp)
+    f = f[(f["season"] == season) & ~f["game_id"].isin(set(games(season)["game_id"]))]
+    if f.empty:
+        return t
+    t = t.copy()
+    for g in f.itertuples():
+        for team, pf, pa in ((g.home_team, g.home_score, g.away_score), (g.away_team, g.away_score, g.home_score)):
+            if team in t.index:
+                col = "wins" if pf > pa else "losses" if pf < pa else "ties"
+                t.loc[team, col] += 1
+    return t
+
+
+@lru_cache(maxsize=4)
+def team_table_stats(season):
     """League-wide table: one row per team with every metric plus its rank (1 = best)."""
     df = load_pbp(season)
     tg = games(season)

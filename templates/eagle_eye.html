@@ -22,7 +22,7 @@
     <li><span class="lbl">{{ label }}</span><span class="bar"><i style="width: {{ (100 * pct / r.top)|round(1) }}%"></i></span><span class="pct">{{ '%.1f'|format(pct) }}%</span></li>
     {% endfor %}
   </ul>
-  <p class="ee-foot">Total points in 8 of 10 runs: {{ r.total_range[0] }} to {{ r.total_range[2] }}. Seed {{ r.seed }}, model {{ r.model_version }}.</p>
+  <p class="ee-foot" data-seed="{{ r.seed }}" data-model="{{ r.model_version }}">Total points in 8 of 10 runs: {{ r.total_range[0] }} to {{ r.total_range[2] }}.</p>
 </article>
 {% endmacro %}
 {% block content %}

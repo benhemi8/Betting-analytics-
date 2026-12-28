@@ -105,6 +105,16 @@ with the daily refresh, so the two never write at once.
   Restart it after a release so it runs the new code.
 - Or a scheduled task set to Hourly: `python3.13 /home/benjimeier/nfl-app/quick_refresh.py`.
 
+### Live scores (The Odds API)
+Each pass of `quick_refresh.py --loop` also runs `live_scores.update()`. It calls The Odds API's NFL scores
+endpoint (1 credit a call) only while a game is in progress, spaces calls so the credits last through every
+game minute left in the month (never closer than 10 minutes), and never spends the last 25 of the 500 free
+monthly credits. It checks both the provider's `x-requests-remaining` header and its own count in
+`nfl-app-state/odds_api_usage.json`. On any failure it writes nothing, and pages fall back to nflverse; a live
+score older than 30 minutes is ignored, and an nflverse final always wins. The track record only uses nflverse.
+The key is read from `ODDS_API_KEY` or `/home/benjimeier/nfl-app-state/odds_api_key` and is never printed.
+`python3.13 live_scores.py --status` shows the budget. On a bigger plan, raise `MONTHLY_CREDITS`.
+
 ### Live track record
 After the data download, `refresh.sh` runs `python track_record.py`. It saves our spread, total and
 the book's line for every game that hasn't kicked off yet to `nfl-app-state/track_record.csv` beside

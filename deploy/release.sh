@@ -73,4 +73,8 @@ curl -s -o /dev/null -m 180 -w "Warmed home page: HTTP %{http_code} in %{time_to
 if [ -f "$LIVE/track_record.py" ]; then
   (cd "$LIVE" && $PY track_record.py --summary) || echo "Track record summary failed"
 fi
+# Eagle Eye: save runs for prime-time games not yet frozen (frozen games are never rewritten).
+if [ -f "$LIVE/eagle_eye.py" ]; then
+  (cd "$LIVE" && $PY eagle_eye.py) || echo "Eagle Eye step failed"
+fi
 echo "RELEASE OK $RID $(date -u)"

@@ -48,6 +48,7 @@
     <a href="{{ url_for('players', season=season) }}" class="{{ 'active' if active == 'players' }}" {% if active == 'players' %}aria-current="page"{% endif %}>Players</a>
     <a href="{{ url_for('trends', season=season) }}" class="{{ 'active' if active == 'insights' }}" {% if active == 'insights' %}aria-current="page"{% endif %}>Insights</a>
     <a href="{{ url_for('record', season=season) }}" class="{{ 'active' if active == 'record' }}" {% if active == 'record' %}aria-current="page"{% endif %}>Record</a>
+    <a href="{{ url_for('eagle_eye_page') }}" class="{{ 'active' if active == 'eagle' }}" {% if active == 'eagle' %}aria-current="page"{% endif %}>Eagle Eye</a>
   </nav>
   {% block season_picker %}
   <form method="get">

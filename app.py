@@ -16,6 +16,7 @@ import settings
 import situations as sit
 import allowed_by_position as abp
 import track_record as tr
+import eagle_eye as ee
 import visits
 
 app = Flask(__name__)
@@ -575,6 +576,40 @@ def record():
                            first=_first_results(d, now) if len(d) else None, test=settings.MODEL_TEST,
                            coin={k: _coin_range((summ[k]["wins"] + summ[k]["losses"]) if summ else 0)
                                  for k in ("spread", "total")})
+
+
+def _ee_card(r):
+    """One Eagle Eye game for the page, with spreads written from a team's point of view."""
+    home, away = r["home"], r["away"]
+
+    def spread(v):
+        if v is None:
+            return None
+        return _fmt_spread(home if v > 0 else away, -abs(v)) if v else "PK"
+    b = r["margin_buckets"]
+    bars = [(f"{away} by 8+", b["away8"]), (f"{away} by 4-7", b["away4"]), (f"{away} by 1-3", b["away1"]),
+            ("Tied after 60 min", b["tie"]),
+            (f"{home} by 1-3", b["home1"]), (f"{home} by 4-7", b["home4"]), (f"{home} by 8+", b["home8"])]
+    return dict(r, sim_spread_txt=spread(r["sim_spread"]), book_spread_txt=spread(r.get("spread_line")),
+                kickoff=_et(r["kickoff_utc"]) + " ET", saved=_et(r["saved_utc"]) + " ET",
+                bars=bars, top=max(v for _, v in bars) or 1)
+
+
+@app.route("/eagle-eye")
+def eagle_eye_page():
+    season, seasons = pick_season()
+
+    def preview(g):
+        return our.week(g["season"], g["week"]).get((g["away"], g["home"]))
+    try:
+        upcoming, past = ee.view(preview=preview if our.available() else None)
+        error = False
+    except Exception:  # a damaged file: say so rather than fail the page
+        app.logger.exception("eagle eye file can't be read")
+        upcoming, past, error = [], [], True
+    return render_template("eagle_eye.html", season=season, seasons=seasons, active="eagle",
+                           upcoming=[_ee_card(r) for r in upcoming], past=[_ee_card(r) for r in past[:12]],
+                           read_error=error, runs=ee.RUNS, test=settings.MODEL_TEST)
 
 
 @app.route("/upcoming")

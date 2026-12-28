@@ -6,73 +6,13 @@
   {% for x, info in TEAMS|dictsort(by='value') %}<option value="{{ x }}" {% if x == current %}selected{% endif %} {% if x == other %}disabled{% endif %}>{{ info[0] }}</option>{% endfor %}
 </select>
 {% endmacro %}
+{% block body_class %}term{% endblock %}
 {% block content %}
 {% macro ord(n) %}{{ n }}{{ 'th' if 10 < n % 100 < 14 else {1:'st',2:'nd',3:'rd'}.get(n % 10, 'th') }}{% endmacro %}
-<a class="crumb" href="{{ url_for('games', season=season, week=game.week if game else none) }}">{% if game %}{{ week_label(game.week) }}{% else %}This week{% endif %}</a>
-<div class="versus">
-  <a class="side" href="{{ url_for('team', abbr=away, season=season) }}" style="--c: {{ ra.color }}"><span class="big">{{ away }}</span><span class="full">{{ ra.name }}</span><span class="rec">{{ ra.wins }}-{{ ra.losses }}{% if ra.ties %}-{{ ra.ties }}{% endif %}</span></a>
-  <div class="vs-at">{{ 'vs' if neutral else 'at' }}</div>
-  <a class="side r" href="{{ url_for('team', abbr=home, season=season) }}" style="--c: {{ rh.color }}"><span class="big">{{ home }}</span><span class="full">{{ rh.name }}</span><span class="rec">{{ rh.wins }}-{{ rh.losses }}{% if rh.ties %}-{{ rh.ties }}{% endif %}</span></a>
-</div>
-<p class="when">
-  {% if game %}{{ kickoff(game)|replace(' · ', ' at ') }}, {{ game.stadium }}{% if neutral %} (neutral site){% endif %}.{% else %}Not on the {{ season }} schedule, so this is a what-if{% if neutral %} at a neutral site{% endif %}.{% endif %}
-  {% if auto_wx %}{% if '°' in auto_wx.label %}Forecast {{ auto_wx.label|lower|replace('°f', '°F') }}.{% else %}{{ auto_wx.label[0]|upper }}{{ auto_wx.label[1:] }}.{% endif %}{% endif %}
-</p>
-<details class="change">
-  <summary>Change teams</summary>
-  <form class="cmp-pick pred-pick" method="get">
-    <input type="hidden" name="season" value="{{ season }}">
-    <input type="hidden" name="swap" value="1">
-    {{ team_select('away', away, home) }}
-    <a class="swap" href="{{ url_for('matchup', away=home, home=away, season=season, swap=1) }}" title="Swap home and away" aria-label="Swap home and away">⇄</a>
-    {{ team_select('home', home, away) }}
-    <label class="check"><input type="checkbox" name="neutral" value="1" {{ 'checked' if neutral }} onchange="this.form.submit()"> Neutral site</label>
-  </form>
-</details>
+{% include "_terminal.html" %}
 
-<div class="number">
-  <div>
-    <h2>The number</h2>
-    {% if not lv %}
-    <p class="notice">Betting lines haven't been downloaded yet, so the book's line and our number can't be shown. They appear after the next daily refresh (or run <code>python update_data.py</code>).</p>
-    {% else %}
-    <table class="book">
-      <thead><tr><th></th><th>Book</th><th>Ours</th></tr></thead>
-      <tbody>
-        <tr><td>Spread</td><td class="{{ 'none' if not lv.book }}">{{ lv.book or 'None' }}</td><td class="ours">{{ lv.ours }}</td></tr>
-        <tr><td>Total</td><td class="{{ 'none' if lv.total is none }}">{{ '%g'|format(lv.total) if lv.total is not none else 'None' }}</td><td class="ours">{{ lv.our_total }}</td></tr>
-        <tr><td>Score</td><td></td><td class="ours">{{ away }} {{ '%.1f'|format(lv.away_pts) }}, {{ home }} {{ '%.1f'|format(lv.home_pts) }}</td></tr>
-      </tbody>
-    </table>
-    {% set ph = (100 * lv.p_home)|round|int %}
-    <div class="winbar">
-      <div class="track"><span style="width: {{ 100 - ph }}%; background: {{ ra.color }}"></span><span style="width: {{ ph }}%; background: {{ rh.color }}; opacity: .55"></span></div>
-      <div class="lbl"><span>{{ away }} wins {{ 100 - ph }}% of the time</span><span>{{ home }} {{ ph }}%</span></div>
-    </div>
-    <div class="record">
-      <h3>How our number has done</h3>
-      <p>On {{ "{:,}".format(test.games) }} games from {{ test.seasons }} that the model never saw, our side of the spread beat the closing line {{ test.spread_win }}% of the time and our side of the total {{ test.total_win }}%. Betting needs {{ test.break_even }}% to break even, so the book's line is the better number. The test used each game's recorded weather; upcoming games use the forecast instead. Use ours to see why a game might lean one way, not as a pick.</p>
-    </div>
-    {% endif %}
-  </div>
-  <aside class="caveat">
-    <h2>Before you bet</h2>
-    <p><b>Injuries aren't in our number.</b> The book's line usually reflects them. Yellow marks a leading passer, rusher or receiver who is out or doubtful.</p>
-    <div class="inj">
-      {% for t in [away, home] %}
-      <h3>{{ TEAMS[t][0] }}</h3>
-      {% set lst = injuries[t] %}
-      {% if missing.injuries %}<p class="none">Injury reports haven't been downloaded yet.</p>
-      {% elif lst is none %}<p class="none">{% if game %}{{ week_label(game.week) }} injury report isn't out yet.{% else %}These teams aren't scheduled to play, so there's no injury report for this matchup.{% endif %}</p>
-      {% elif not lst %}<p class="none">Nobody listed as out, doubtful or questionable.</p>
-      {% else %}<ul>{% for p in lst %}<li><span class="st {{ p.status }}">{{ p.status }}</span><span class="pos">{{ p.pos }}</span><span>{% if p.key %}<span class="hl">{{ p.name }}</span>{% else %}{{ p.name }}{% endif %}{% if p.role %} <small class="role">{{ p.role|lower }}</small>{% endif %}</span><span class="why">{{ p.injury }}</span></li>{% endfor %}</ul>{% endif %}
-      {% endfor %}
-    </div>
-  </aside>
-</div>
-
-<nav class="ptabs" data-tabs data-alias='{"keys": "matchups"}' aria-label="Matchup sections" style="margin-top:48px">
-  <a href="#matchups" data-tab="matchups">Where it's decided</a>
+<nav class="ptabs" data-tabs data-alias='{"keys": "matchups"}' aria-label="Matchup sections">
+  <a href="#matchups" data-tab="matchups">By position and down</a>
   <a href="#stats" data-tab="stats">Stat by stat</a>
   <a href="#players" data-tab="players">Players</a>
   <a href="#weather" data-tab="weather">Weather</a>
@@ -80,24 +20,6 @@
 </nav>
 
 <section class="tab-panel" id="tab-matchups">
-  <p class="hint" style="margin:0 0 16px">Each offense against the defense it faces, ranked among {{ n_teams }} teams. The longer the dark line, the bigger the mismatch.</p>
-  <div class="strips">
-  {% for k in keys %}
-    {% set lo = [k.off_rank, k.def_rank]|min %}{% set hi = [k.off_rank, k.def_rank]|max %}{% set span = n_teams - 1 %}
-    <div class="strip">
-      <h3>{{ k.label }}</h3>
-      <p class="say">{{ k.off }} offense ranks {{ ord(k.off_rank) }}, {{ k.deff }} defense {{ ord(k.def_rank) }}. {% if k.off_rank < k.def_rank %}Edge to the {{ k.off }} offense.{% elif k.off_rank > k.def_rank %}Edge to the {{ k.deff }} defense.{% else %}Even.{% endif %}</p>
-      <div class="line32">
-        <span class="gap" style="left: {{ (lo - 1) / span * 100 }}%; width: {{ (hi - lo) / span * 100 }}%"></span>
-        <span class="pin top" style="left: {{ (k.off_rank - 1) / span * 100 }}%; --c: {{ team_color(k.off) }}">{{ k.off }} offense<i></i></span>
-        <span class="pin bot" style="left: {{ (k.def_rank - 1) / span * 100 }}%; --c: {{ team_color(k.deff) }}"><i></i>{{ k.deff }} defense</span>
-      </div>
-      <div class="ends"><span>Best</span><span>Worst</span></div>
-    </div>
-  {% endfor %}
-  </div>
-  <p class="hint" style="margin-top:16px">{{ away }} is better in {{ edges.a }} of {{ rows|length }} key stats, {{ home }} in {{ edges.b }}.{% for g in h2h %} They met in week {{ g.week }}: {{ away }} {{ g.pf|int }}, {{ home }} {{ g.pa|int }}.{% endfor %}</p>
-
   {% if pos_mu %}
   <div class="sit-mu pos-mu">
     <h2>By position</h2>
@@ -135,7 +57,7 @@
           <tbody>
           {% for r in m.rows %}
             <tr>
-              <td>{{ r.bucket }}<small class="sit-edge">Favors {{ m.off_team if r.edge > 0 else m.def_team }}</small></td>
+              <td>{{ r.bucket }}<small class="sit-edge">Stronger side: {{ m.off_team ~ ' offense' if r.edge > 0 else m.def_team ~ ' defense' }}</small></td>
               <td class="num"><b>{{ epa(r.off.epa) }}</b><small><span>{{ ord(r.off.rank|int) }}</span> <span>{{ r.off.plays|int }} plays</span></small></td>
               <td class="num"><b>{{ epa(r.deff.epa) }}</b><small><span>{{ ord(r.deff.rank|int) }}</span> <span>{{ r.deff.plays|int }} plays</span></small></td>
               <td class="num">{{ epa(r.league) }}</td>
@@ -264,19 +186,22 @@
 </section>
 
 <script src="{{ url_for('static', filename='tabs.js') }}"></script>
+<script src="{{ url_for('static', filename='terminal.js') }}"></script>
 <script>
 const weekly = {{ weekly|tojson }};
 const A = {{ away|tojson }}, B = {{ home|tojson }};
 const colors = { [A]: {{ ra.color|tojson }}, [B]: {{ rh.color|tojson }} };
-// Very light team colors vanish on the paper background, so darken them for the lines.
+// Dark team colors vanish on the terminal's dark green, so lighten them for the lines.
 function visible(hex) {
   const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  if (lum < 0.75) return hex;
-  const mix = c => Math.round(c * 0.6);
+  if (lum > 0.45) return hex;
+  const mix = c => Math.round(c + (255 - c) * 0.55);
   return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
 }
 if (window.Chart) {
+  Chart.defaults.color = '#93a89a';
+  Chart.defaults.borderColor = 'rgba(233, 237, 229, 0.12)';
   const weeks = [...new Set([...weekly[A], ...weekly[B]].map(g => g.week))].sort((x, y) => x - y);
   const ds = [A, B].map((t, i) => {
     const byWeek = Object.fromEntries(weekly[t].map(g => [g.week, g]));

@@ -19,6 +19,7 @@ import situations as sit
 import allowed_by_position as abp
 import track_record as tr
 import eagle_eye as ee
+import gameview as gv
 import visits
 
 app = Flask(__name__)
@@ -449,6 +450,55 @@ def line_view(g, pred):
     return out
 
 
+def _ml(v):
+    """'+236' or '-289' for a moneyline, None when missing."""
+    if v is None or v != v:
+        return None
+    v = int(round(float(v)))
+    return f"+{v}" if v > 0 else str(v)
+
+
+def _terminal(season, game, home, away, pred, injuries):
+    """Everything the game terminal (top of the matchup page) shows beyond the old page.
+
+    Query args: ball = the team with the ball (default the home team), pz / rz = the pass zone and run gap
+    picked on the field (default the defense's softest spot this offense uses).
+    """
+    ball = request.args.get("ball", "").upper()
+    if ball not in (home, away):
+        ball = home
+    deff = away if ball == home else home
+    fmap = gv.offense_map(season, ball, deff)
+    pz = gv.pick_zone(fmap["passing"], request.args.get("pz"))
+    rz = gv.pick_zone(fmap["running"], request.args.get("rz"))
+    # Who on the field tables is on this week's injury report.
+    report = {p["name"]: p for p in (injuries.get(ball) or [])}
+    for cell in (pz, rz):
+        for p in cell["players"]:
+            p["inj"] = report.get(p["name"])
+    lead = pz["players"][0] if pz["players"] else None
+    backups = [p for p in pz["players"][1:] if not p.get("inj") or p["inj"]["status"] not in ("Out", "Doubtful")][:2]
+    g = game or {}
+    prices = None
+    if game:
+        prices = dict(home_ml=_ml(g.get("home_moneyline")), away_ml=_ml(g.get("away_moneyline")),
+                      home_spread_odds=_ml(g.get("home_spread_odds")), away_spread_odds=_ml(g.get("away_spread_odds")),
+                      over_odds=_ml(g.get("over_odds")), under_odds=_ml(g.get("under_odds")),
+                      book_p_home=gv.implied_home(g.get("home_moneyline"), g.get("away_moneyline")))
+    sim = None
+    if pred:
+        gid = g.get("game_id") or f"{season}_whatif_{away}_{home}"
+        sim = ee.simulate(float(pred["margin"]), float(pred["total"]),
+                          ee.seed_for(gid, ee.model_version(), float(pred["margin"]), float(pred["total"])))
+    tape = []
+    if game:
+        for x in sc.week_games(season, game["week"]):
+            tape.append(dict(home=x["home_team"], away=x["away_team"], now=x["game_id"] == game["game_id"],
+                             spread=x.get("spread_line"), total=x.get("total_line"), kick=sc.kickoff_label(x)))
+    return dict(ball=ball, deff=deff, fmap=fmap, pz=pz, rz=rz, lead=lead, backups=backups, prices=prices, sim=sim,
+                tape=tape, form={t: gv.form(season, t) for t in (away, home)}, heat=gv.heat)
+
+
 def _missing_files():
     """Data files the betting pages need that the daily refresh hasn't written yet."""
     return dict(lines=mk.lines().empty, injuries=mk.injuries().empty)
@@ -718,7 +768,8 @@ def matchup():
     condition = auto_wx["condition"] if cond == "auto" and auto_wx else (cond if cond != "auto" else "Mild (41-79°F)")
     neutral = request.args.get("neutral") == "1" or bool(game and game.get("location") == "Neutral")
     pred = our.game(season, home, away, week=game["week"] if game else None, neutral=neutral)
-    return render_template(tpl("matchup.html"), season=season, seasons=seasons, home=home, away=away, game=game,
+    injuries = {x: injury_list(season, x, int(game["week"]) if game else None) for x in (away, home)}
+    return render_template(tpl("matchup.html"), term=_terminal(season, game, home, away, pred, injuries), season=season, seasons=seasons, home=home, away=away, game=game,
                            auto_wx=auto_wx, cond=cond, condition=condition, conditions=CONDITION_CHOICES,
                            pred=pred, rh=t.loc[home].to_dict(), ra=t.loc[away].to_dict(),
                            keys=sc.matchup_keys(season, home, away), n_teams=len(t), neutral=neutral,
@@ -727,7 +778,7 @@ def matchup():
                            explain=our.explain(pred), sit_mu=_sit_matchups(season, away, home),
                            pos_mu=_pos_matchups(season, away, home),
                            test=settings.MODEL_TEST, missing=_missing_files(),
-                           injuries={x: injury_list(season, x, int(game["week"]) if game else None) for x in (away, home)})
+                           injuries=injuries)
 
 
 

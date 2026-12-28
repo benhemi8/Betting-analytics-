@@ -1382,3 +1382,57 @@ body.term .search { min-width: 0; max-width: min(260px, 100%); }
 
 /* Team badges: dark letters on light team colours (QA: PIT was white on gold). */
 .badge-team, .avatar { color: var(--team-ink, #fff); }
+
+/* Eagle Eye past games: the live record (frozen runs only) beside the re-run tests. */
+.ee-tabs { margin: 0 0 16px; }
+.ee-sheet { display: grid; gap: 10px; grid-template-columns: repeat(12, minmax(0, 1fr)); margin-bottom: 26px; }
+.eep { background: var(--sheet); border: 1px solid var(--rule); padding: 14px 16px; min-width: 0; }
+.eep h2 { margin: 0 0 10px; font-size: 1rem; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.eep-live, .eep-cal { grid-column: span 5; }
+.eep-test, .eep-recent { grid-column: span 7; }
+.ee-tag { font-size: 0.72rem; font-weight: 700; padding: 1px 6px; border: 1px solid var(--rule); color: var(--pencil); white-space: nowrap; }
+.ee-tag.live { border-color: var(--marker); color: var(--marker); }
+.ee-tag.test { border-style: dashed; }
+.ee-big { margin: 2px 0 4px; }
+.ee-big b, .ee-stats3 b { font-size: 2.4rem; line-height: 1; font-weight: 800; font-variation-settings: "wdth" 68; font-variant-numeric: tabular-nums; }
+.ee-big span { color: var(--pencil); margin-left: 4px; }
+.ee-vs { margin: 4px 0; font-size: 0.9rem; }
+.ee-small { margin: 8px 0 0; color: var(--pencil); font-size: 0.82rem; max-width: 90ch; }
+.ee-empty { border: 1px dashed var(--rule); padding: 10px 12px; color: var(--pencil); font-size: 0.86rem; margin: 10px 0 0; }
+.ee-stats3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ee-stats3 small { display: block; color: var(--pencil); font-size: 0.82rem; margin-top: 4px; }
+.ee-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.ee-table th { font-weight: 500; color: var(--pencil); text-align: left; font-size: 0.78rem; padding: 6px; border-bottom: 1px solid var(--rule); }
+.ee-table td { padding: 7px 6px; border-bottom: 1px solid var(--rule); font-size: 0.88rem; vertical-align: top; }
+.ee-table th:first-child, .ee-table td:first-child { padding-left: 0; }
+.ee-table th:last-child, .ee-table td:last-child { padding-right: 0; }
+.ee-table .num { text-align: right; }
+.ee-table td small { display: block; color: var(--pencil); font-size: 0.76rem; }
+.ee-table a { color: inherit; }
+.eep .ok { color: var(--good); font-weight: 700; }
+.eep .no { color: var(--bad); font-weight: 700; }
+.eep .dim { color: var(--pencil); }
+.ee-cal { list-style: none; margin: 0; padding: 0; }
+.ee-cal li { display: grid; grid-template-columns: 6.2em 1fr 7.4em; gap: 10px; align-items: center; padding: 6px 0; font-size: 0.86rem; }
+.ee-cal small { color: var(--pencil); }
+.ee-cal .tr { position: relative; height: 16px; background: rgba(233, 237, 229, 0.06); }
+.ee-cal .tr i { position: absolute; inset: 0 auto 0 0; background: rgba(233, 237, 229, 0.38); }
+.ee-cal .tr b { position: absolute; top: -3px; bottom: -3px; width: 3px; background: var(--marker); }
+.ee-key { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.78rem; color: var(--pencil); margin: 8px 0 0; }
+.ee-key i { display: inline-block; width: 18px; height: 9px; background: rgba(233, 237, 229, 0.38); margin-right: 5px; }
+.ee-key b { display: inline-block; width: 3px; height: 12px; background: var(--marker); margin-right: 5px; vertical-align: -2px; }
+.ee-bars li.hit .bar i { background: var(--marker); }
+.ee-bars li.hit .lbl b { color: var(--marker); font-size: 0.8rem; }
+@media (max-width: 1300px) { .eep-live, .eep-cal, .eep-test, .eep-recent { grid-column: span 12; } }
+@media (max-width: 640px) {
+  .ee-stats3 { grid-template-columns: 1fr; gap: 10px; }
+  .ee-big b, .ee-stats3 b { font-size: 2rem; }
+  .ee-table .hide-phone { display: none; }
+  .ee-table td { font-size: 0.84rem; padding: 6px 4px; }
+  .ee-cal li { grid-template-columns: 5.2em 1fr 6.6em; gap: 8px; font-size: 0.8rem; }
+}
+.ee-table td.ee-wait { white-space: normal; }
+@media (max-width: 640px) { .ee-table th, .ee-table td { white-space: normal; } .eep { padding: 12px; } }
+/* Tables follow their panel's width, not the window's. */
+.eep { container-type: inline-size; }
+@container (max-width: 680px) { .ee-table .hide-phone { display: none; } .ee-table th, .ee-table td { white-space: normal; } }

@@ -1,0 +1,4 @@
+<nav class="tabs ee-tabs" aria-label="Eagle Eye">
+  <a href="{{ url_for('eagle_eye_page') }}" class="{{ 'on' if tab == 'next' }}" {% if tab == 'next' %}aria-current="page"{% endif %}>Coming up</a>
+  <a href="{{ url_for('eagle_eye_past') }}" class="{{ 'on' if tab == 'past' }}" {% if tab == 'past' %}aria-current="page"{% endif %}>Past games</a>
+</nav>

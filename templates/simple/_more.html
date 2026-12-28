@@ -1,0 +1,7 @@
+{# Bottom of every Simple page: one tap to Advanced, on the same page. #}
+<section class="section s-more">
+  <form method="post" action="{{ url_for('set_view') }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <p>{{ more_text|default('Want every number, stat by stat?') }} <button class="btn" type="submit" name="view" value="advanced">Switch to Advanced</button></p>
+  </form>
+</section>

@@ -1050,3 +1050,97 @@ section.block { margin-top: 48px; }
   .topbar nav { flex-wrap: wrap; overflow: visible; gap: 10px 18px; }
   .topbar nav a { font-size: 0.98rem; }
 }
+
+/* Simple / Advanced switch, on every page. Same look as the week tabs, a size smaller. */
+.viewswitch { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 3px; overflow: hidden; align-self: center; margin: 0; }
+.viewswitch button { font: inherit; font-size: 0.82rem; font-weight: 600; padding: 4px 11px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.viewswitch button.on { background: var(--ink); color: var(--sheet); cursor: default; }
+.viewswitch button:not(.on):hover { background: var(--card-hover); }
+@media (max-width: 760px) {
+  .topbar form.viewswitch { order: 0; flex-basis: auto; margin-left: auto; }
+  .topbar form:not(.viewswitch) { order: 4; margin-left: 0; }
+}
+
+/* Simple mode, This week: one card per game, read top to bottom like a sentence. */
+.sg-day { font-size: 1.05rem; margin: 28px 0 10px; }
+.sg-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+@media (min-width: 900px) { .sg-list { grid-template-columns: 1fr 1fr; } }
+.sg a { position: relative; display: grid; align-content: start; gap: 6px; padding: 16px 40px 16px 18px; height: 100%; background: var(--sheet); border: 1.5px solid var(--ink); color: var(--ink); text-decoration: none; }
+.sg a:hover { background: var(--card-hover); }
+.sg.done a { border-color: var(--rule); }
+.sg-when { font-size: 0.85rem; color: var(--pencil); }
+.sg-teams { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 1.2rem; }
+.sg-team { display: inline-flex; align-items: baseline; gap: 6px; }
+.sg-team .chip { display: inline-block; width: 4px; height: 0.95em; align-self: center; }
+.sg-team small { font-size: 0.85rem; color: var(--pencil); font-weight: 400; }
+.sg-teams .at { color: var(--pencil); font-size: 0.95rem; }
+.sg-score { font-weight: 800; font-variation-settings: var(--narrow); }
+.sg-score.live { text-decoration: underline 2px; text-underline-offset: 3px; }
+.sg-story { font-size: 1rem; line-height: 1.45; }
+.sg-facts { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 0.9rem; color: var(--pencil); }
+.sg-out { font-size: 0.92rem; }
+.sg .go { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 1.4rem; color: var(--pencil); }
+.sg-help { margin: 4px 0 8px; max-width: 70ch; }
+.sg-help summary { cursor: pointer; font-weight: 600; font-size: 0.95rem; }
+.sg-help p { margin: 8px 0 0; font-size: 0.95rem; }
+
+/* Simple mode, matchup page */
+.s30 { margin: 28px 0 8px; padding: 22px 22px 6px; background: var(--sheet); border: 1.5px solid var(--ink); }
+.s30 h2 { margin: 0 0 8px; font-size: 1.1rem; }
+.s30-story { font-size: 1.25rem; line-height: 1.4; margin: 0 0 14px; max-width: 46ch; }
+.s30-facts { margin: 0; }
+.s30-facts > div { display: grid; grid-template-columns: 9.5em 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--rule); }
+.s30-facts dt { color: var(--pencil); font-weight: 500; }
+.s30-facts dd { margin: 0; }
+.s30-facts small { display: block; margin-top: 4px; color: var(--pencil); font-size: 0.85rem; }
+@media (max-width: 640px) {
+  .s30 { padding: 18px 16px 4px; }
+  .s30-story { font-size: 1.12rem; }
+  .s30-facts > div { grid-template-columns: 1fr; gap: 2px; }
+}
+.tag { display: inline-block; font-size: 0.78rem; font-weight: 600; padding: 1px 7px; border: 1px solid currentColor; border-radius: 2px; white-space: nowrap; vertical-align: 1px; }
+.tag.good { color: var(--good); }
+.tag.bad { color: var(--bad); }
+.tag.mid { color: var(--pencil); }
+.s-teams { width: 100%; border-collapse: collapse; background: var(--sheet); border: 1.5px solid var(--ink); }
+.s-teams th, .s-teams td { text-align: left; padding: 11px 14px; border-top: 1px solid var(--rule); vertical-align: top; }
+.s-teams thead th { border-top: 0; border-bottom: 1.5px solid var(--ink); font-size: 1.05rem; }
+.s-teams tbody th { color: var(--pencil); font-weight: 500; width: 9em; }
+.s-teams small { color: var(--pencil); }
+.form { display: inline-flex; gap: 3px; }
+.form i { font-style: normal; font-size: 0.78rem; font-weight: 700; width: 1.6em; text-align: center; padding: 1px 0; border: 1px solid var(--rule); }
+.form i.W { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+@media (max-width: 640px) {
+  .s-teams th, .s-teams td { padding: 10px 8px; font-size: 0.92rem; }
+  .s-teams tbody th { width: 6.5em; }
+  .s-teams .tag { display: block; width: max-content; margin-top: 3px; }
+}
+.s-inj { display: grid; gap: 12px 32px; }
+@media (min-width: 760px) { .s-inj { grid-template-columns: 1fr 1fr; } }
+.s-inj h3 { margin: 0 0 6px; font-size: 1rem; }
+.s-inj p { margin: 0 0 6px; }
+.s-inj small { color: var(--pencil); }
+.s-more p { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0; }
+.s-teams { table-layout: fixed; }
+.s-teams td { overflow-wrap: anywhere; }
+.s-teams td small { display: block; }
+@media (max-width: 640px) {
+  .s-teams thead th:first-child { width: 6.2em; }
+  .form { gap: 2px; }
+  .form i { width: 1.3em; font-size: 0.72rem; }
+}
+.s-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.s-list .tag { margin-left: 6px; }
+.s-games { list-style: none; margin: 0; padding: 0; background: var(--sheet); border: 1.5px solid var(--ink); }
+.s-games li { display: grid; grid-template-columns: 4.2em 3.6em 1fr auto; gap: 10px; align-items: baseline; padding: 10px 14px; border-top: 1px solid var(--rule); }
+.s-games li:first-child { border-top: 0; }
+.s-games small { color: var(--pencil); }
+.s-allgames { margin-top: 10px; }
+.s-allgames summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+@media (max-width: 640px) { .s-games li { grid-template-columns: 3.6em 3.4em 1fr; } .s-games small { display: none; } }
+.s-players { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+@media (min-width: 760px) { .s-players { grid-template-columns: 1fr 1fr; } }
+.s-players li { padding: 14px 16px; background: var(--sheet); border: 1px solid var(--rule); }
+.s-players small { color: var(--pencil); margin-left: 4px; }
+.s-players span { display: block; margin-top: 4px; }
+.s-games .res { width: auto; padding: 0 7px; margin: 0; border-radius: 2px; font-size: 0.8rem; }

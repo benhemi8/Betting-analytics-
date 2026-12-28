@@ -35,19 +35,31 @@
   </div>
   <div class="table-wrap">
   <table class="sortable" id="playerTable">
+    {% if simple %}
+    <thead><tr><th>Player</th><th>Team</th><th>Plays as</th><th class="num">Yards</th><th class="num">Touchdowns</th></tr></thead>
+    {% else %}
     <thead><tr><th>Player</th><th>Team</th><th>Role</th><th class="num">G</th><th class="num">Pass yds</th><th class="num">Pass TD</th>
       <th class="num">Rush yds</th><th class="num">Rush TD</th><th class="num">Rec</th><th class="num">Rec yds</th><th class="num">Rec TD</th><th class="num">Total yds</th></tr></thead>
+    {% endif %}
     <tbody>
     {% for r in rows %}
     <tr data-role="{{ r.role }}" data-q="{{ r.name|lower }} {{ r.team|lower }} {{ (TEAMS[r.team][0] if r.team in TEAMS else '')|lower }}">
       <td><a href="{{ url_for('player', pid=r.player_id, season=season) }}"><b>{{ r.name }}</b></a></td>
       <td><a class="team-cell" href="{{ url_for('team', abbr=r.team, season=season) }}" style="--team: {{ team_color(r.team) }}"><span class="dot"></span>{{ r.team }}</a></td>
+      {% if simple %}
+      <td class="muted">{{ {'Passer': 'Quarterback', 'Runner': 'Runner', 'Receiver': 'Receiver'}.get(r.role, r.role) }}</td>
+      {% set yds = (r.pass_yds + r.rush_yds if r.role == 'Passer' else r.scrim_yds)|int %}{% set tds = (r.pass_td + r.rush_td + r.rec_td)|int %}
+      <td class="num" data-v="{{ yds }}"><b>{{ "{:,}".format(yds) }}</b></td>
+      <td class="num" data-v="{{ tds }}">{{ tds }}</td>
+    </tr>
+    {% else %}
       <td class="muted">{{ r.role }}</td><td class="num">{{ r.games }}</td>
       <td class="num">{{ r.pass_yds|int }}</td><td class="num">{{ r.pass_td|int }}</td>
       <td class="num">{{ r.rush_yds|int }}</td><td class="num">{{ r.rush_td|int }}</td>
       <td class="num">{{ r.rec|int }}</td><td class="num">{{ r.rec_yds|int }}</td><td class="num">{{ r.rec_td|int }}</td>
       <td class="num"><b>{{ r.scrim_yds|int }}</b></td>
     </tr>
+    {% endif %}
     {% endfor %}
     </tbody>
   </table>

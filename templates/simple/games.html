@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{# Simple mode This week: one plain card per game. Advanced keeps the full line sheet (templates/games.html). #}
+{% block head_extra %}{% if live %}<meta http-equiv="refresh" content="300">{% endif %}{% endblock %}
+{% block title %}{{ week_label(week) if week else 'This week' }} · {{ BRAND }}{% endblock %}
+{% macro card(c, i) %}
+  {% set g, lv = c.g, c.lv %}
+  {% set h, a = g.home_team, g.away_team %}
+  {% set scored = g.home_score == g.home_score and g.home_score is not none %}
+  <li class="sg{{ ' done' if c.done }}">
+    <a href="{{ url_for('matchup', home=h, away=a, season=season) }}">
+      <span class="sg-when">{% if scored %}Final{% elif c.live and c.live.completed %}Final{% elif c.live %}Live now{% elif c.state == 'in_progress' %}In progress{% elif c.done %}Final, score coming{% else %}{{ kickoff(g).split('·')[-1]|replace(' ET', '')|trim }}{% endif %}</span>
+      <span class="sg-teams">
+        {%- for abbr, r in [(a, c.away), (h, c.home)] -%}
+        {% if not loop.first %}<span class="at">at</span>{% endif %}<span class="sg-team"><span class="chip" style="background: {{ team_color(abbr) }}"></span><b>{{ plain.nick(abbr) }}</b>
+        {%- if scored %} <span class="sg-score">{{ (g.away_score if loop.first else g.home_score)|int }}</span>{% elif c.live %} <span class="sg-score live">{{ c.live.away_score if loop.first else c.live.home_score }}</span>{% elif r %} <small>{{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}</small>{% endif %}</span>
+        {%- endfor -%}
+      </span>
+      {% if not c.done %}
+        {% set story = plain.story(h, a, lv.spread if lv else none, c.get('keys')) %}
+        {% if story %}<span class="sg-story">{{ story }}</span>{% endif %}
+        {% if lv %}<span class="sg-facts">
+          {% if lv.total is not none %}<span>Total: {{ plain.expected_points(lv.total) }}</span>{% endif %}
+          <span>Our model: {{ plain.likely_score(h, a, lv.home_pts, lv.away_pts) }}</span>
+        </span>{% endif %}
+        {% for p in c.key_out %}<span class="sg-out"><span class="hl" style="--i: {{ i + loop.index }}">{{ p.name }}</span> ({{ plain.nick(p.team) }} {{ plain.position(p.pos) }}) is {{ p.status|lower }}</span>{% endfor %}
+      {% endif %}
+      <span class="go" aria-hidden="true">›</span>
+    </a>
+  </li>
+{% endmacro %}
+{% block content %}
+<div class="head">
+  <div>
+    <p class="what">{{ DESCRIPTION }}</p>
+    <h1>{{ week_label(week) if week else season ~ ' season' }}</h1>
+    {% if left %}
+    <p class="lede"><b>{{ left|length }} game{{ 's' if left|length != 1 }} left.</b> Tap a game to see who's stronger where, and why.</p>
+    {% if missing.lines %}<p class="notice">Betting lines haven't come in yet. They show up after the next morning refresh.</p>{% endif %}
+    {% elif weeks %}
+    <p class="lede">Every game this week has been played.</p>
+    {% else %}
+    <p class="lede">The {{ season }} season is over. You can still <a href="#pick">compare any two teams</a>.</p>
+    {% endif %}
+  </div>
+  {% if weeks|length > 1 %}
+  <div class="head-controls">
+    <div class="tabs week-tabs" aria-label="Week">
+      {% for w in weeks %}<a class="{{ 'on' if w == week }}" href="{{ url_for('games', season=season, week=w) }}">{{ week_short(w) }}</a>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{% if left %}
+<details class="sg-help">
+  <summary>What do "favored" and "total" mean?</summary>
+  <p><b>Favored by 3 points</b> means the betting market expects that team to win by about 3. <b>Total</b> is how many points it expects both teams to score together. These come from the sportsbooks, not from us.</p>
+  <p><b>Our model</b> is our own estimate. In testing it did not beat the sportsbooks' line, so treat it as background for understanding a game, not as a pick. <a href="{{ url_for('record', season=season) }}">How we know</a>.</p>
+  <p><b>Yellow</b> marks a team's top passer, runner or receiver who is out or doubtful.</p>
+</details>
+{% endif %}
+
+{% if fav %}
+<section class="fav-pin" aria-label="Your team">
+  <div class="fav-head">
+    <h2>Your team: {{ TEAMS[fav][0] }}</h2>
+    <form method="post" action="{{ url_for('favorite') }}"><input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}"><a href="{{ url_for('index', season=season) }}">Change</a><button class="fav-btn quiet" type="submit" name="team" value="">Remove</button></form>
+  </div>
+  {% if fav_card %}
+  <ul class="sg-list">{{ card(fav_card, 0) }}</ul>
+  {% else %}
+  <p class="hint">{{ TEAMS[fav][0] }} {{ 'have' if TEAMS[fav][0].endswith('s') else 'has' }} no game {{ 'in ' ~ week_label(week) if week else 'left this season' }}. <a href="{{ url_for('team', abbr=fav, season=season) }}">Open the team page</a>.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if left %}
+<div id="slate">
+{% for day, games in days.items() %}
+  <h2 class="sg-day">{{ kickoff(games[0].g).split('·')[0]|trim }}</h2>
+  <ul class="sg-list">{% for c in games %}{{ card(c, loop.index * 3) }}{% endfor %}</ul>
+{% endfor %}
+</div>
+{% endif %}
+
+{% if live_at %}<p class="hint live-note">Live scores from The Odds API, updated {{ live_at }} ET.</p>{% endif %}
+{% if done %}
+<details class="earlier" {{ 'open' if not left }}>
+  <summary>Earlier this week: {{ done|length }} game{{ 's' if done|length != 1 }} started or played</summary>
+  <ul class="sg-list">{% for c in done %}{{ card(c, 0) }}{% endfor %}</ul>
+</details>
+{% endif %}
+
+<section class="section">
+  <div class="card pick-card" id="pick">
+    <div><h2>Any two teams</h2><p class="hint" style="margin:4px 0 0">See how two teams stack up, even if they don't play each other.</p></div>
+    <form class="cmp-pick" method="get" action="{{ url_for('matchup') }}" style="margin:0">
+      <input type="hidden" name="season" value="{{ season }}">
+      <input type="hidden" name="swap" value="1">
+      <select class="select" name="away" aria-label="Away team">{% for x, info in TEAMS|dictsort(by='value') %}<option value="{{ x }}">{{ info[0] }}</option>{% endfor %}</select>
+      <span class="at">at</span>
+      <select class="select" name="home" aria-label="Home team">{% for x, info in TEAMS|dictsort(by='value') %}<option value="{{ x }}" {{ 'selected' if loop.index == 2 }}>{{ info[0] }}</option>{% endfor %}</select>
+      <button class="btn" type="submit">Compare</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

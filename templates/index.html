@@ -20,10 +20,12 @@
 <section class="section">
   <div class="section-head">
     <h2>Standings</h2>
+    {% if not simple %}
     <div class="tabs" id="viewTabs" role="tablist">
       <button class="on" data-view="divisions">By division</button>
       <button data-view="table">All stats</button>
     </div>
+    {% endif %}
   </div>
   <div id="view-divisions" class="div-grid">
     {% for div, rows in divisions.items() %}
@@ -44,6 +46,7 @@
     </div>
     {% endfor %}
   </div>
+  {% if not simple %}{# the all-stats table is Advanced only: it is mostly EPA and rates #}
   <div id="view-table" hidden>
   <div class="table-wrap">
   <table class="sortable">
@@ -70,6 +73,7 @@
   </div>
   <p class="hint" style="margin-top:8px">Tap a column to sort. Off and Def EPA are for passing plays.</p>
   </div>
+  {% endif %}
 </section>
 
 <section class="section">

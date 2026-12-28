@@ -55,13 +55,17 @@
     <a href="{{ url_for('record', season=season) }}" class="{{ 'active' if active == 'record' }}" {% if active == 'record' %}aria-current="page"{% endif %}>Record</a>
     <a href="{{ url_for('eagle_eye_page') }}" class="{{ 'active' if active == 'eagle' }}" {% if active == 'eagle' %}aria-current="page"{% endif %}>Eagle Eye</a>
   </nav>
-  {% block season_picker %}
+  <form class="viewswitch" method="post" action="{{ url_for('set_view') }}" aria-label="How much detail">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <button type="submit" name="view" value="simple" {% if simple %}aria-pressed="true" class="on"{% else %}aria-pressed="false"{% endif %}>Simple</button><button type="submit" name="view" value="advanced" {% if not simple %}aria-pressed="true" class="on"{% else %}aria-pressed="false"{% endif %}>Advanced</button>
+  </form>
+  {% block season_picker %}{% if not simple %}
   <form method="get">
     <select class="select" name="season" onchange="this.form.submit()" aria-label="Season">
       {% for s in seasons %}<option value="{{ s }}" {% if s == season %}selected{% endif %}>{{ s }} season</option>{% endfor %}
     </select>
   </form>
-  {% endblock %}
+  {% endif %}{% endblock %}
 </header>
 {% if status.stale %}
 <div class="stale-banner">The stats haven't refreshed since {{ status.updated }}, so the newest games may be missing.</div>

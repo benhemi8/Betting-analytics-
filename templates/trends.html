@@ -88,6 +88,7 @@
   {% else %}<p class="hint" style="margin-top:8px">Green means better than the team's season average: more points, fewer allowed, higher offense EPA, lower defense EPA. Recent opponents compares the last 3 opponents' strength with the league average.</p>{% endif %}
 </section>
 <script src="{{ url_for('static', filename='sort.js') }}"></script>
+{% if not simple %}{# the rank-over-time chart is Advanced only, so its script is too #}
 <script>
 (function () {
   const season = {{ season|tojson }};
@@ -139,4 +140,5 @@
   load();
 })();
 </script>
+{% endif %}
 {% endblock %}

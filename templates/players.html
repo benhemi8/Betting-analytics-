@@ -48,8 +48,9 @@
       <td><a class="team-cell" href="{{ url_for('team', abbr=r.team, season=season) }}" style="--team: {{ team_color(r.team) }}"><span class="dot"></span>{{ r.team }}</a></td>
       {% if simple %}
       <td class="muted">{{ {'Passer': 'Quarterback', 'Runner': 'Runner', 'Receiver': 'Receiver'}.get(r.role, r.role) }}</td>
-      <td class="num"><b>{{ "{:,}".format((r.pass_yds + r.rush_yds if r.role == 'Passer' else r.scrim_yds)|int) }}</b></td>
-      <td class="num">{{ (r.pass_td + r.rush_td + r.rec_td)|int }}</td>
+      {% set yds = (r.pass_yds + r.rush_yds if r.role == 'Passer' else r.scrim_yds)|int %}{% set tds = (r.pass_td + r.rush_td + r.rec_td)|int %}
+      <td class="num" data-v="{{ yds }}"><b>{{ "{:,}".format(yds) }}</b></td>
+      <td class="num" data-v="{{ tds }}">{{ tds }}</td>
     </tr>
     {% else %}
       <td class="muted">{{ r.role }}</td><td class="num">{{ r.games }}</td>

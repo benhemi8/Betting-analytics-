@@ -85,7 +85,7 @@ function showGroup(g) {
 }
 document.querySelectorAll('#groupTabs button').forEach(b => b.addEventListener('click', () => showGroup(b.dataset.g)));
 showGroup({{ (groups|list)[0]|tojson }});
-if (window.Chart) {
+if (window.Chart && document.getElementById('defChart')) {  // the chart is Advanced only
   new Chart(document.getElementById('defChart'), {
     type: 'scatter',
     data: { datasets: [{ data: rows.map(r => ({ x: r.rush_epa, y: r.pass_epa, t: r.team })),

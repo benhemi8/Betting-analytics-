@@ -8,8 +8,11 @@ import settings
 from app import app
 
 
-def page(path):
-    r = app.test_client().get(path)
+def page(path, view=None):
+    c = app.test_client()
+    if view:
+        c.set_cookie("view", view)
+    r = c.get(path)
     assert r.status_code == 200
     return r.data.decode()
 
@@ -44,7 +47,7 @@ def test_game_rows_show_they_open_the_matchup():
 
 
 def test_trend_chart_uses_fixed_palette():
-    html = page("/trends")
+    html = page("/trends", view="advanced")  # the trend chart is Advanced only
     assert "PALETTE" in html and "visible(data.colors" not in html
 
 

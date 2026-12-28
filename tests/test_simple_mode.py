@@ -160,3 +160,16 @@ def test_advanced_insights_keep_every_number(client):
 def test_in_ten_reads_naturally_and_never_sounds_certain(p, words):
     assert plain.in_ten(p) == words
     assert "10 in 10" not in plain.chance(0.97, "DEN", "KC")
+
+
+def test_simple_players_sort_by_number_not_by_text(client):
+    html = client.get("/players").data.decode()
+    yards = re.findall(r'<td class="num" data-v="(\d+)"><b>([\d,]+)</b></td>', html)
+    assert yards and all(int(v) == int(shown.replace(",", "")) for v, shown in yards)
+
+
+def test_simple_pages_only_script_what_they_show(client):
+    trends = client.get("/trends").data.decode()
+    assert "rkMetric" not in trends  # the rank-over-time chart and its script are Advanced only
+    defense = client.get("/defense").data.decode()
+    assert 'id="defChart"' not in defense and "getElementById('defChart'))" in defense

@@ -11,11 +11,11 @@
   {% set g, lv = c.g, c.lv %}
   {% set scored = g.home_score == g.home_score and g.home_score is not none %}
   <tr class="{{ 'done' if c.done }}{{ ' has-hl' if c.key_out }}">
-    <td class="t">{% if scored %}Final{% elif c.state == 'in_progress' %}In progress{% elif c.done %}Final, score pending{% else %}{{ kickoff(g).split('·')[-1]|replace(' ET', '')|trim }}{% endif %}</td>
+    <td class="t">{% if scored %}Final{% elif c.live and c.live.completed %}Final{% elif c.live %}Live{% elif c.state == 'in_progress' %}In progress{% elif c.done %}Final, score pending{% else %}{{ kickoff(g).split('·')[-1]|replace(' ET', '')|trim }}{% endif %}</td>
     <td class="game"><a href="{{ url_for('matchup', home=g.home_team, away=g.away_team, season=season) }}">
       {%- for abbr, r in [(g.away_team, c.away), (g.home_team, c.home)] -%}
       {% if not loop.first %}<span class="at">at</span>{% endif %}<span class="chip" style="background: {{ team_color(abbr) }}"></span><span class="tm">{{ abbr }}</span>
-      {%- if scored %}<span class="rec final">{{ (g.away_score if loop.first else g.home_score)|int }}</span>{% elif r %}<span class="rec">{{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}</span>{% endif %}
+      {%- if scored %}<span class="rec final">{{ (g.away_score if loop.first else g.home_score)|int }}</span>{% elif c.live %}<span class="rec final live">{{ c.live.away_score if loop.first else c.live.home_score }}</span>{% elif r %}<span class="rec">{{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}</span>{% endif %}
       {%- endfor %}<span class="go" aria-hidden="true">›</span></a></td>
     {% if lv %}
     <td class="num split" data-k="Spread, book">{{ lv.book or '' }}</td>
@@ -88,6 +88,7 @@
 <p class="slate-note">Book lines are the consensus line from nflverse. Our numbers are the model's margin and total, using games played before this week. Injury reports are the teams' official reports for this week's games. Open a game for the full matchup and every listed injury.{% if not fav %} To see one team's game first every time, open its team page and tap "Make this my team". It's saved on this device only, with no account.{% endif %}</p>
 {% endif %}
 
+{% if live_at %}<p class="hint live-note">Live scores from The Odds API, updated {{ live_at }} ET. Final scores are confirmed by nflverse.</p>{% endif %}
 {% if done %}
 <details class="earlier" {{ 'open' if not left }}>
   <summary>Earlier this week: {{ done|length }} game{{ 's' if done|length != 1 }} started or played</summary>

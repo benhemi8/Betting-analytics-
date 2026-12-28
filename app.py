@@ -9,6 +9,7 @@ from flask import Flask, abort, jsonify, redirect, render_template, request, url
 
 import nfl_stats as ns
 import market as mk
+import live_scores
 import our_numbers as our
 import schedule as sc
 import settings
@@ -441,6 +442,11 @@ def games():
         week = weeks[0]
     week = week if week in weeks else weeks[0]
     cards = [_game_card(season, g) for g in sc.week_games(season, week)]
+    live_now = live_scores.load()  # in-game scores from The Odds API; {} when missing or stale
+    for c in cards:
+        has_final = not pd.isna(c["g"].get("home_score"))
+        c["live"] = None if has_final else live_now.get(c["g"]["game_id"])  # nflverse finals always win
+    live_at = max((c["live"]["fetched_utc"] for c in cards if c["live"]), default=None)
     reports = {}  # team -> injury list for this week, or None when that team has no report yet
     for c in cards:  # key players out or doubtful, for the yellow marks
         c["key_out"] = []
@@ -456,7 +462,7 @@ def games():
     live = sc.in_game_window([c["g"] for c in cards])  # pages reload every 5 minutes while games are on
     fav = favorite_team()
     fav_card = next((c for c in cards if fav in (c["g"]["home_team"], c["g"]["away_team"])), None) if fav else None
-    return render_template("games.html", weeks=weeks[:6], week=week, cards=cards, days=days, left=left, live=live,
+    return render_template("games.html", weeks=weeks[:6], week=week, cards=cards, days=days, left=left, live=live, live_at=_et(live_at) if live_at else None,
                            fav_card=fav_card,
                            done=[c for c in cards if c["done"]], flagged=[c for c in left if c["key_out"]],
                            reports_out=any(r is not None for r in reports.values()),

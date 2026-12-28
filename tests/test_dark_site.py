@@ -27,3 +27,10 @@ def test_line_panel_says_not_posted_instead_of_none(monkeypatch):
 def test_field_key_says_the_rank_is_not_by_yards():
     html = webapp.app.test_client().get("/matchup?home=DET&away=NYG").data.decode()
     assert "expected points allowed per play" in html and "can differ from yards" in html
+
+
+def test_week_strip_never_says_none():
+    html = webapp.app.test_client().get("/matchup?home=LA&away=SEA&season=2026").data.decode()
+    if 'class="tape"' in html:
+        strip = html.split('class="tape"')[1].split("</nav>")[0]
+        assert "None" not in strip

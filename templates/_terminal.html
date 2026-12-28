@@ -4,13 +4,13 @@
 {% set nick = {away: TEAMS[away][0].split(' ')[-1], home: TEAMS[home][0].split(' ')[-1]} %}
 {% set keep = {} %}{% for k in ('swap', 'neutral', 'cond') %}{% if request.args.get(k) %}{% set _ = keep.update({k: request.args.get(k)}) %}{% endif %}{% endfor %}
 {% macro zlink(ball, pz, rz, anchor='t-field') %}{{ url_for('matchup', season=season, home=home, away=away, ball=ball, pz=pz, rz=rz, **keep) }}#{{ anchor }}{% endmacro %}
-{% macro spread_txt(team_home, team_away, line) %}{% if line is none or line != line %}None{% elif line == 0 %}PK{% else %}{{ team_home if line > 0 else team_away }} -{{ '%g'|format(line|abs) }}{% endif %}{% endmacro %}
+{% macro spread_txt(team_home, team_away, line) %}{% if line is none or line != line %}No line yet{% elif line == 0 %}PK{% else %}{{ team_home if line > 0 else team_away }} -{{ '%g'|format(line|abs) }}{% endif %}{% endmacro %}
 {% macro status(p) %}{% if p.inj %}<span class="mk">{{ p.inj.status }}</span>{% elif injuries[T.ball] is none %}<span class="dim">No report yet</span>{% else %}<span class="dim">Not listed</span>{% endif %}{% endmacro %}
 
 {% if T.tape %}
 <nav class="tape" aria-label="{{ week_label(game.week) }} games">
   {% for x in T.tape %}
-  <a href="{{ url_for('matchup', season=season, home=x.home, away=x.away) }}" class="{{ 'now' if x.now }}" {% if x.now %}aria-current="page"{% endif %}><b>{{ x.away }} @ {{ x.home }}</b><small>{{ spread_txt(x.home, x.away, x.spread) }}{% if x.total is not none and x.total == x.total %}, {{ '%g'|format(x.total) }}{% endif %}</small></a>
+  <a href="{{ url_for('matchup', season=season, home=x.home, away=x.away) }}" class="{{ 'now' if x.now }}" {% if x.now %}aria-current="page"{% endif %}><b>{{ x.away }} @ {{ x.home }}</b><small>{% if x.final %}Final {{ x.final[0] }}-{{ x.final[1] }}{% else %}{{ spread_txt(x.home, x.away, x.spread) }}{% if x.total is not none and x.total == x.total %}, {{ '%g'|format(x.total) }}{% endif %}{% endif %}</small></a>
   {% endfor %}
 </nav>
 {% endif %}

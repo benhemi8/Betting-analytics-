@@ -494,7 +494,8 @@ def _terminal(season, game, home, away, pred, injuries):
     if game:
         for x in sc.week_games(season, game["week"]):
             tape.append(dict(home=x["home_team"], away=x["away_team"], now=x["game_id"] == game["game_id"],
-                             spread=x.get("spread_line"), total=x.get("total_line"), kick=sc.kickoff_label(x)))
+                             spread=x.get("spread_line"), total=x.get("total_line"), kick=sc.kickoff_label(x),
+                             final=None if pd.isna(x.get("home_score")) else (int(x["away_score"]), int(x["home_score"]))))
     return dict(ball=ball, deff=deff, fmap=fmap, pz=pz, rz=rz, lead=lead, backups=backups, prices=prices, sim=sim,
                 tape=tape, form={t: gv.form(season, t) for t in (away, home)}, heat=gv.heat)
 

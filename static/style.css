@@ -1032,3 +1032,14 @@ section.block { margin-top: 48px; }
   .ee-stats div:nth-child(3) { padding-left: 0; border-left: 0; }
   .ee-bars li { grid-template-columns: 8.2em 1fr 3.3em; gap: 8px; }
 }
+
+/* Add to the iPhone home screen: a plain button at the bottom that opens the Safari steps. */
+.add-ios { margin: 0 0 14px; }
+.add-ios summary { display: inline-block; list-style: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--ink);
+  padding: 7px 14px; border: 1.5px solid var(--ink); background: var(--sheet); }
+.add-ios summary::-webkit-details-marker { display: none; }
+.add-ios summary:hover, .add-ios[open] summary { background: var(--ink); color: var(--sheet); }
+.add-ios summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.add-ios ol { margin: 12px 0 0; padding-left: 1.3em; max-width: 52ch; color: var(--ink); font-size: 0.95rem; line-height: 1.5; }
+.add-ios li + li { margin-top: 4px; }
+@media (display-mode: standalone) { .add-ios { display: none; } }

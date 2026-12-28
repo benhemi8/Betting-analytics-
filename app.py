@@ -1,6 +1,7 @@
 """Linework Analytics - Flask app (PythonAnywhere-ready)."""
 import functools
 import hashlib
+import json
 import os
 from urllib.parse import urlsplit
 
@@ -150,6 +151,37 @@ def _vary_on_cookie(resp):
 def favicon():
     """Browsers ask for /favicon.ico on their own, whatever the page links to."""
     return app.send_static_file("favicon.ico")
+
+
+@app.route("/apple-touch-icon.png")
+@app.route("/apple-touch-icon-precomposed.png")
+def apple_touch_icon():
+    """Some iPhone apps (Messages link previews, older Safari) look for the icon at the root, not the link tag."""
+    return app.send_static_file("apple-touch-icon.png")
+
+
+@app.route("/manifest.webmanifest")
+def manifest():
+    """Lets phones add the site to the home screen with the Linework icon (iPhone reads apple-touch-icon instead)."""
+    data = {
+        "name": settings.BRAND,
+        "short_name": "Linework",
+        "description": settings.DESCRIPTION,
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#F2EDE1",
+        "theme_color": "#E9EBE4",
+        "icons": [
+            {"src": url_for("static", filename="icons/icon-192.png"), "sizes": "192x192", "type": "image/png"},
+            {"src": url_for("static", filename="icons/icon-512.png"), "sizes": "512x512", "type": "image/png"},
+            {"src": url_for("static", filename="icons/icon-maskable-512.png"), "sizes": "512x512",
+             "type": "image/png", "purpose": "maskable"},
+        ],
+    }
+    resp = app.response_class(json.dumps(data, indent=2), mimetype="application/manifest+json")
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
 
 
 @app.route("/teams")

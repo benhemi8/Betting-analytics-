@@ -12,6 +12,11 @@
   <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Linework">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="{{ BRAND }}">
   <meta property="og:title" content="{{ page_title }}">
@@ -73,6 +78,15 @@
 {% block content %}{% endblock %}
 </main>
 <footer>
+  <details class="add-ios">
+    <summary>How to add to iOS</summary>
+    <ol>
+      <li>Open this page in Safari.</li>
+      <li>Tap the Share button, the square with an arrow pointing up. If you don't see it, tap the three dots first.</li>
+      <li>Scroll down and tap Add to Home Screen.</li>
+      <li>Tap Add. Linework shows up on your Home Screen with the dog icon and opens like an app.</li>
+    </ol>
+  </details>
   <p>{{ status.season }} stats through week {{ status.week }}, updated {{ status.updated }}. Stats and lines refresh every morning from <a href="https://github.com/nflverse/nflverse-data">nflverse</a>.</p>
   <p>Our numbers come from a model that rates each team's offense and defense against the opponents it faced, then adds home field, rest, weather and quarterback changes. In testing it did not beat the book's closing line, so it explains games rather than picking them. Injury reports come from the teams' official filings.</p>
 </footer>

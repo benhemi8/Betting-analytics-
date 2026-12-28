@@ -1058,7 +1058,7 @@ section.block { margin-top: 48px; }
 .viewswitch button:not(.on):hover { background: var(--card-hover); }
 @media (max-width: 760px) {
   .topbar form.viewswitch { order: 0; flex-basis: auto; margin-left: auto; }
-  .topbar form:not(.viewswitch) { order: 4; margin-left: 0; }
+  .topbar.has-switch form:not(.viewswitch) { order: 4; margin-left: 0; }
 }
 
 /* Simple mode, This week: one card per game, read top to bottom like a sentence. */

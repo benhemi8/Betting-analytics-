@@ -1,0 +1,196 @@
+{# The game terminal: the top of the matchup page. Needs term (app._terminal), lv, pred, injuries, keys, game. #}
+{% macro ord(n) %}{{ n }}{{ 'th' if 10 < n % 100 < 14 else {1:'st',2:'nd',3:'rd'}.get(n % 10, 'th') }}{% endmacro %}
+{% set T = term %}{% set fm = T.fmap %}
+{% set nick = {away: TEAMS[away][0].split(' ')[-1], home: TEAMS[home][0].split(' ')[-1]} %}
+{% set keep = {} %}{% for k in ('swap', 'neutral', 'cond') %}{% if request.args.get(k) %}{% set _ = keep.update({k: request.args.get(k)}) %}{% endif %}{% endfor %}
+{% macro zlink(ball, pz, rz, anchor='t-field') %}{{ url_for('matchup', season=season, home=home, away=away, ball=ball, pz=pz, rz=rz, **keep) }}#{{ anchor }}{% endmacro %}
+{% macro spread_txt(team_home, team_away, line) %}{% if line is none or line != line %}None{% elif line == 0 %}PK{% else %}{{ team_home if line > 0 else team_away }} -{{ '%g'|format(line|abs) }}{% endif %}{% endmacro %}
+{% macro status(p) %}{% if p.inj %}<span class="mk">{{ p.inj.status }}</span>{% elif injuries[T.ball] is none %}<span class="dim">No report yet</span>{% else %}<span class="dim">Not listed</span>{% endif %}{% endmacro %}
+
+{% if T.tape %}
+<nav class="tape" aria-label="{{ week_label(game.week) }} games">
+  {% for x in T.tape %}
+  <a href="{{ url_for('matchup', season=season, home=x.home, away=x.away) }}" class="{{ 'now' if x.now }}" {% if x.now %}aria-current="page"{% endif %}><b>{{ x.away }} @ {{ x.home }}</b><small>{{ spread_txt(x.home, x.away, x.spread) }}{% if x.total is not none and x.total == x.total %}, {{ '%g'|format(x.total) }}{% endif %}</small></a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+<div class="tm-head">
+  <a class="crumb" href="{{ url_for('games', season=season, week=game.week if game else none) }}">{% if game %}{{ week_label(game.week) }}{% else %}This week{% endif %}</a>
+  <h1><a href="{{ url_for('team', abbr=away, season=season) }}">{{ away }}</a> <small>{{ ra.wins }}-{{ ra.losses }}{% if ra.ties %}-{{ ra.ties }}{% endif %}</small> {{ 'vs' if neutral else 'at' }} <a href="{{ url_for('team', abbr=home, season=season) }}">{{ home }}</a> <small>{{ rh.wins }}-{{ rh.losses }}{% if rh.ties %}-{{ rh.ties }}{% endif %}</small></h1>
+  <div class="facts">
+    {% if lv and lv.book %}<span>Spread <b>{{ lv.book }}</b></span>{% endif %}
+    {% if lv and lv.total is not none %}<span>Total <b>{{ '%g'|format(lv.total) }}</b></span>{% endif %}
+    {% if T.prices and T.prices.home_ml and T.prices.away_ml %}<span>Moneyline <b>{{ home }} {{ T.prices.home_ml }} / {{ away }} {{ T.prices.away_ml }}</b></span>{% endif %}
+    {% if T.prices and T.prices.book_p_home is not none %}{% set bp = T.prices.book_p_home %}<span>Books' win chance <b>{% if bp >= 0.5 %}{{ home }} {{ (100 * bp)|round|int }}%{% else %}{{ away }} {{ (100 * (1 - bp))|round|int }}%{% endif %}</b></span>{% endif %}
+    <span>{% if game %}<b>{{ kickoff(game)|replace(' · ', ', ') }}</b> {{ game.stadium }}{% if neutral %} (neutral site){% endif %}{% else %}Not on the {{ season }} schedule, so this is a what-if{% if neutral %} at a neutral site{% endif %}{% endif %}{% if auto_wx %}, {{ auto_wx.label|lower|replace('°f', '°F') }}{% endif %}</span>
+  </div>
+  <details class="change">
+    <summary>Change teams</summary>
+    <form class="cmp-pick pred-pick" method="get">
+      <input type="hidden" name="season" value="{{ season }}">
+      <input type="hidden" name="swap" value="1">
+      {{ team_select('away', away, home) }}
+      <a class="swap" href="{{ url_for('matchup', away=home, home=away, season=season, swap=1) }}" title="Swap home and away" aria-label="Swap home and away">⇄</a>
+      {{ team_select('home', home, away) }}
+      <label class="check"><input type="checkbox" name="neutral" value="1" {{ 'checked' if neutral }} onchange="this.form.submit()"> Neutral site</label>
+    </form>
+  </details>
+</div>
+
+<nav class="tm-jump" aria-label="Jump to">
+  <a href="#t-field">Field</a><a href="#t-drill">Who gets the ball</a><a href="#t-line">Line</a><a href="#t-sim">Eagle Eye</a><a href="#t-inj">Injuries</a><a href="#t-form">Form</a>
+</nav>
+
+<div class="tm-grid" id="tm-live">
+  <section class="p s5" id="t-field" aria-label="Field">
+    <div class="side" role="group" aria-label="Which team has the ball">
+      {% for t in [home, away] %}<a href="{{ zlink(t, none, none) }}" class="{{ 'on' if T.ball == t }}" {% if T.ball == t %}aria-current="true"{% endif %} data-live>When the {{ nick[t] }} have the ball</a>{% endfor %}
+    </div>
+    <div class="pz">
+      {% for c in fm.passing %}{% set r = c.rank or 0 %}
+      <a class="cell{{ ' sel' if c.zone == T.pz.zone }}{{ ' lit' if r > 18 }}" href="{{ zlink(T.ball, c.zone, T.rz.zone, 't-drill') }}" style="--h: {{ T.heat(c.rank, fm.n_teams) }}" data-live {% if c.zone == T.pz.zone %}aria-current="true"{% endif %}>
+        <span class="z">{{ c.zone }}</span><span class="r">{% if c.rank %}{{ ord(c.rank) }}{% else %}–{% endif %}</span>
+        <span class="y">{% if c.yds is not none %}{{ '%g'|format(c.yds) }} yds a throw{% else %}no throws yet{% endif %}</span>
+        <span class="t">{{ c.vol }} {{ nick[T.ball] }} throws</span>
+      </a>{% endfor %}
+    </div>
+    <div class="tm-los" aria-hidden="true"></div><div class="tm-losl">Line of scrimmage</div>
+    <div class="rz">
+      {% for c in fm.running %}{% set r = c.rank or 0 %}
+      <a class="cell{{ ' sel' if c.zone == T.rz.zone }}{{ ' lit' if r > 18 }}" href="{{ zlink(T.ball, T.pz.zone, c.zone, 't-drill') }}" style="--h: {{ T.heat(c.rank, fm.n_teams) }}" data-live {% if c.zone == T.rz.zone %}aria-current="true"{% endif %}>
+        <span class="z">{{ c.zone|replace('Left ', 'L ')|replace('Right ', 'R ') }}</span><span class="r">{% if c.rank %}{{ ord(c.rank) }}{% else %}–{% endif %}</span>
+        <span class="y">{% if c.yds is not none %}{{ '%g'|format(c.yds) }} a run{% else %}no runs yet{% endif %}</span>
+        <span class="t">{{ c.vol }} runs</span>
+      </a>{% endfor %}
+    </div>
+    <div class="key"><span><span class="sw"></span>Brighter means the {{ nick[T.deff] }} defense gives up more there (rank of {{ fm.n_teams }})</span><span>Small print is how often the {{ nick[T.ball] }} go there</span></div>
+
+    {% if keys %}
+    <div class="ladder">
+      <h2>Biggest mismatches <small>league ranks, 1 is best</small></h2>
+      <table>
+        <thead><tr><th>Matchup</th><th class="num">Offense</th><th class="num">Defense</th><th class="hide-phone">Stronger side</th></tr></thead>
+        <tbody>
+        {% for k in keys %}
+          <tr><td>{{ k.label }}<small>{{ k.off }} offense, {{ k.deff }} defense</small></td><td class="num">{{ ord(k.off_rank) }}</td><td class="num">{{ ord(k.def_rank) }}</td>
+            <td class="hide-phone">{% if k.off_rank < k.def_rank %}{{ k.off }} offense{% elif k.off_rank > k.def_rank %}{{ k.deff }} defense{% else %}Even{% endif %} <span class="bar" style="width: {{ (k.gap|abs) * 2 }}px"></span></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="p s4" id="t-drill" aria-label="Who gets the ball">
+    {% set z = T.pz %}
+    <h2>{{ z.zone }} <small>tap any zone on the field</small></h2>
+    <dl class="kv">
+      <dt>{{ nick[T.deff] }} defense here</dt><dd>{% if z.rank %}<b class="n">{{ ord(z.rank) }} of {{ fm.n_teams }}</b>, {{ '%g'|format(z.yds) }} yds a throw on {{ z.n }} throws{% else %}No throws charted yet{% endif %}</dd>
+      <dt>{{ nick[T.ball] }} throw here</dt><dd><b class="n">{{ z.vol }}</b>{% if fm.throws %}, {{ (100 * z.share)|round|int }}% of their charted throws{% endif %}</dd>
+    </dl>
+    {% if z.players %}
+    <table class="drill">
+      <thead><tr><th>Gets the ball</th><th class="num">Targets</th><th>Share</th><th class="num hide-phone">Catches</th><th class="num">Yds</th><th class="num hide-phone">TD</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for p in z.players %}
+        <tr><td>{{ p.name }}</td><td class="num">{{ p.n }}</td><td class="nowrap"><span class="bar" style="width: {{ (50 * p.share)|round|int }}px"></span> {{ (100 * p.share)|round|int }}%</td><td class="num hide-phone">{{ p.rec }}</td><td class="num">{{ p.yds }}</td><td class="num hide-phone">{{ p.td }}</td><td>{{ status(p) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if T.lead and T.lead.inj and T.backups %}
+    <p class="note">{{ T.lead.name }} is listed {{ T.lead.inj.status|lower }}. Of the other throws here, {% for b in T.backups %}{{ b.name }} ({{ b.n }}){{ ' and ' if not loop.last }}{% endfor %} {{ 'have' if T.backups|length > 1 else 'has' }} seen the most.</p>
+    {% endif %}
+    {% else %}<p class="empty">No {{ nick[T.ball] }} throws charted to this zone yet.</p>{% endif %}
+
+    {% set z = T.rz %}
+    <h2 class="tm-sub">{{ z.zone }} runs</h2>
+    <dl class="kv">
+      <dt>{{ nick[T.deff] }} defense here</dt><dd>{% if z.rank %}<b class="n">{{ ord(z.rank) }} of {{ fm.n_teams }}</b>, {{ '%g'|format(z.yds) }} a run on {{ z.n }} runs{% else %}No runs charted yet{% endif %}</dd>
+      <dt>{{ nick[T.ball] }} run here</dt><dd><b class="n">{{ z.vol }}</b>{% if fm.runs %}, {{ (100 * z.share)|round|int }}% of their runs{% endif %}</dd>
+    </dl>
+    {% if z.players %}
+    <table class="drill">
+      <thead><tr><th>Who runs it</th><th class="num">Carries</th><th class="num">Yds</th><th class="num">Per carry</th><th class="num hide-phone">TD</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for p in z.players %}
+        <tr><td>{{ p.name }}</td><td class="num">{{ p.n }}</td><td class="num">{{ p.yds }}</td><td class="num">{{ '%.1f'|format(p.ypc) }}</td><td class="num hide-phone">{{ p.td }}</td><td>{{ status(p) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="empty">No {{ nick[T.ball] }} runs charted to this gap yet.</p>{% endif %}
+  </section>
+
+  <section class="p s3" id="t-line" aria-label="Line">
+    <h2>Line <small>sportsbook consensus</small></h2>
+    {% if not lv %}
+    <p class="empty">Betting lines haven't been downloaded yet. They appear after the next daily refresh.</p>
+    {% else %}
+    {% set P = T.prices or {} %}
+    <table class="book">
+      <tbody>
+        <tr><th scope="row">Spread</th><td class="{{ 'none' if not lv.book }}"><b class="n">{{ lv.book or 'None' }}</b>{% if P.home_spread_odds and P.away_spread_odds %}<small>{{ home }} {{ P.home_spread_odds }}, {{ away }} {{ P.away_spread_odds }}</small>{% endif %}</td></tr>
+        <tr><th scope="row">Total</th><td class="{{ 'none' if lv.total is none }}"><b class="n">{{ '%g'|format(lv.total) if lv.total is not none else 'None' }}</b>{% if P.over_odds and P.under_odds %}<small>over {{ P.over_odds }}, under {{ P.under_odds }}</small>{% endif %}</td></tr>
+        <tr><th scope="row">Moneyline</th><td>{% if P.home_ml and P.away_ml %}<b class="n">{{ home }} {{ P.home_ml }}</b><small>{{ away }} {{ P.away_ml }}</small>{% else %}<span class="dim">None</span>{% endif %}</td></tr>
+        <tr><th scope="row">Books' win chance</th><td>{% if P.book_p_home is not none and P.book_p_home is defined %}<b class="n">{{ home }} {{ (100 * P.book_p_home)|round|int }}%</b><small>{{ away }} {{ 100 - (100 * P.book_p_home)|round|int }}%, from the moneylines</small>{% else %}<span class="dim">None</span>{% endif %}</td></tr>
+      </tbody>
+      <tbody class="ours">
+        <tr><th scope="row">Our number</th><td><b class="n">{{ lv.ours }}, {{ lv.our_total }}</b><small>{{ away }} {{ '%.1f'|format(lv.away_pts) }}, {{ home }} {{ '%.1f'|format(lv.home_pts) }}. Background, not a pick.</small></td></tr>
+        <tr><th scope="row">Our win chance</th><td><b class="n">{{ home }} {{ (100 * lv.p_home)|round|int }}%</b></td></tr>
+      </tbody>
+    </table>
+    <p class="note">On {{ "{:,}".format(test.games) }} games the model never saw, our side beat the closing line {{ test.spread_win }}% of the time on spreads and {{ test.total_win }}% on totals. Betting needs {{ test.break_even }}%, so the book's line is the better number. <a href="{{ url_for('record', season=season) }}">Record</a></p>
+    {% endif %}
+    <p class="empty">Line movement isn't tracked for this game. We started saving lines on Dec 27, so a chart shows here once a saved line moves.</p>
+  </section>
+
+  <section class="p s3 sim" id="t-sim" aria-label="Eagle Eye">
+    <h2>Eagle Eye <small>{% if T.sim %}{{ "{:,}".format(T.sim.runs) }} runs{% endif %}</small></h2>
+    {% if T.sim %}
+    {% set b = T.sim.margin_buckets %}{% set mx = b.values()|max %}
+    <ul>
+      {% for label, key in [(away ~ ' by 8+', 'away8'), (away ~ ' by 4-7', 'away4'), (away ~ ' by 1-3', 'away1'), ('Tie after 60', 'tie'), (home ~ ' by 1-3', 'home1'), (home ~ ' by 4-7', 'home4'), (home ~ ' by 8+', 'home8')] %}
+      <li class="{{ 'hi' if b[key] == mx }}"><span>{{ label }}</span><span class="track"><i style="width: {{ (100 * b[key] / mx)|round|int if mx else 0 }}%"></i></span><span class="n">{{ '%.0f'|format(b[key]) }}%</span></li>
+      {% endfor %}
+    </ul>
+    <p class="note">{{ home }} wins {{ '%.0f'|format(T.sim.home_win) }}% of runs. Middle score {{ home }} {{ T.sim.home_score[1] }}, {{ away }} {{ T.sim.away_score[1] }}. 8 in 10 runs land between {{ T.sim.total_range[0] }} and {{ T.sim.total_range[2] }} total points. Built from our number, so it's background, not a pick.</p>
+    {% else %}<p class="empty">Shows once our number is available for this game.</p>{% endif %}
+  </section>
+
+  <section class="p s5" id="t-inj" aria-label="Injuries">
+    <h2>Injuries <small>{% if game %}{{ week_label(game.week) }} report{% endif %}</small></h2>
+    {% set focus = (T.pz.players + T.rz.players)|map(attribute='name')|list %}
+    {% for t in [away, home] %}
+      <h3>{{ TEAMS[t][0] }}</h3>
+      {% set lst = injuries[t] %}
+      {% if missing.injuries %}<p class="dim small">Injury reports haven't been downloaded yet.</p>
+      {% elif lst is none %}<p class="dim small">{% if game %}{{ week_label(game.week) }} injury report isn't out yet.{% else %}These teams aren't scheduled to play, so there's no injury report for this matchup.{% endif %}</p>
+      {% elif not lst %}<p class="dim small">Nobody listed as out, doubtful or questionable.</p>
+      {% else %}
+      <table class="inj-t"><tbody>
+        {% for p in lst %}<tr><td>{% if p.key or p.name in focus %}<span class="mk">{{ p.name }}</span>{% else %}{{ p.name }}{% endif %}</td><td>{{ p.pos }}</td><td>{{ p.status }}</td><td class="dim hide-phone">{{ p.role or p.injury }}</td></tr>{% endfor %}
+      </tbody></table>
+      {% endif %}
+    {% endfor %}
+    <p class="note">Yellow marks a leading passer, rusher or receiver, or a player on the field tables above. Injuries aren't in our number; the book's line usually reflects them.</p>
+  </section>
+
+  <section class="p s4" id="t-form" aria-label="Recent form">
+    <h2>Recent form</h2>
+    <div class="formgrid">
+    {% for t in [away, home] %}{% set f = T.form[t] %}
+      <div>
+        <h3>{{ t }}{% if f %} <small>last {{ f|length }}: {{ '%.1f'|format(f|sum(attribute='pf') / f|length) }} scored, {{ '%.1f'|format(f|sum(attribute='pa') / f|length) }} allowed</small>{% endif %}</h3>
+        <table><tbody>
+          {% for r in f %}<tr><td class="dim">Wk {{ r.week }}</td><td><span class="wl {{ r.result }}">{{ r.result }}</span></td><td class="num">{{ r.pf|int }}-{{ r.pa|int }}</td><td>{{ r.opponent }}</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+    {% endfor %}
+    </div>
+  </section>
+
+  <section class="p s12" id="t-props" aria-label="Player props">
+    <h2>Player props <small>not connected</small></h2>
+    <p class="empty">Prop lines (receiving yards, rushing yards, touchdowns) need a paid odds plan, so none are shown here.</p>
+  </section>
+</div>

@@ -8,7 +8,7 @@ on:
       action:
         description: "deploy = release main to the live site; rollback = put back the site from before the last deploy; status = read-only report from the server"
         type: choice
-        options: [deploy, rollback, status, refresh-setup, refresh-status, domain-status, domain-setup]
+        options: [deploy, rollback, status, refresh-setup, refresh-status, odds-key, domain-status, domain-setup]
         default: deploy
       track_record_seed:
         description: "Optional, deploy only: gzip+base64 of a first track_record.csv for ~/nfl-app-state. Never overwrites one already there."
@@ -31,7 +31,8 @@ concurrency:
   cancel-in-progress: false
 
 # The PythonAnywhere API token is the repository secret PYTHON_ANYWHERE_KEY (PA_TOKEN also works).
-# It is only sent in a request header, never printed.
+# It is only sent in a request header, never printed. The Odds API key (secret ODDS_API_KEY) is only
+# passed to the odds-key action, written to a PythonAnywhere file with mode 600, and never printed.
 
 jobs:
   check-access:
@@ -69,6 +70,8 @@ jobs:
           SEED_B64: ${{ inputs.track_record_seed }}
           SEED_SHA256: ${{ inputs.track_record_sha256 }}
           PA_TOKEN: ${{ secrets.PYTHON_ANYWHERE_KEY || secrets.PA_TOKEN }}
+          # The Odds API key is handed only to the odds-key action, which writes it to PythonAnywhere.
+          ODDS_API_KEY: ${{ inputs.action == 'odds-key' && secrets.ODDS_API_KEY || '' }}
         run: bash deploy/deploy.sh "$ACTION"
       - name: Keep the backup of the live code
         if: always() && inputs.action == 'deploy'

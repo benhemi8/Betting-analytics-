@@ -671,6 +671,7 @@ footer a { color: var(--ink); }
 .head { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 28px; }
 .lede { color: var(--pencil); max-width: 64ch; margin: 0; font-size: 1.05rem; }
 .lede b { color: var(--ink); font-weight: 600; }
+.lede a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .head-controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 table.slate { width: 100%; border-collapse: collapse; background: var(--sheet); border: 1.5px solid var(--ink); font-size: 1rem; }
 .slate th { font-size: 0.85rem; color: var(--pencil); padding: 9px 12px 7px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
@@ -1441,3 +1442,8 @@ body.term .search { min-width: 0; max-width: min(260px, 100%); }
 .leader-list .who { white-space: normal; overflow: visible; text-overflow: clip; }
 .leader-list .tm { white-space: nowrap; }
 .ee-table .nw { white-space: nowrap; }
+
+/* Home: one plain line on what a spread and a total are, for people who don't bet often. */
+.how-to-read { color: var(--pencil); max-width: 64ch; margin: 10px 0 0; font-size: 0.92rem; }
+.how-to-read b { color: var(--ink); font-weight: 600; }
+abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }

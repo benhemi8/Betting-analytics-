@@ -184,7 +184,7 @@
 {% endif %}
 
 <section class="section">
-  <div class="section-head"><h2>Where they get beaten</h2><span class="hint">EPA allowed per play by zone · # is league rank, 1 = best</span></div>
+  <div class="section-head"><h2>Where they get beaten</h2><span class="hint"><abbr title="{{ EPA_PLAIN }}">EPA</abbr> allowed per play by zone · # is league rank, 1 = best</span></div>
   <div class="card zone-map">
     {% macro cell(z, kind) %}
     <div class="zcell {{ rank_cls(z.rank, zones.n_teams) if z.n else 'none' }}">

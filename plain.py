@@ -175,24 +175,24 @@ def quick_read(home, away, spread, total, keys, injuries, n=32, scheduled=True, 
         if total is not None and total == total:
             line += f" The book's total is {points(total)}."
     elif not scheduled:
-        line = "These teams aren't scheduled to play, so there's no book line."
+        line = "This isn't a game on the schedule, so there's no book line."
     else:
         line = "No book line posted yet."
 
-    teams = [t for t in (away, home) if t in injuries]
+    # Without a game there is no report to speak of: the latest one could be weeks old.
+    teams = [t for t in (away, home) if t in injuries] if scheduled else []
     out = [injury_line(p, t) for t in teams for p in (injuries[t] or []) if p.get("key")]
-    waiting = [nick(t) for t in teams if injuries[t] is None]
-    if out:
-        players = "; ".join(out) + "."
-    elif not scheduled:
-        players = None
-    elif not waiting:
-        players = "No leading passer, rusher or receiver is listed out or doubtful."
-    else:
-        players = None
-    if scheduled and waiting:
-        missing = f"No injury report yet for the {' or the '.join(waiting)}."
-        players = f"{players} {missing}" if players else missing
+    missing = [nick(t) for t in teams if injuries[t] is None]
+    # An empty list is a report with practice notes only: nobody has a game status, which isn't "healthy".
+    pending = [nick(t) for t in teams if injuries[t] is not None and not injuries[t]]
+    said = ["; ".join(out) + "."] if out else []
+    if teams and not (out or missing or pending):
+        said.append("No leading passer, rusher or receiver is listed out or doubtful.")
+    if missing:
+        said.append(f"No injury report yet for the {' or the '.join(missing)}.")
+    if pending:
+        said.append(f"No game statuses yet for the {' or the '.join(pending)}.")
+    players = " ".join(said)
 
     rows = [("Line", line)]
     if keys:

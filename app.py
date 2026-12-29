@@ -832,7 +832,7 @@ def matchup():
     if wk:  # a link from a week's list opens that week's game, even one already played
         game = next((g for g in sc.week_games(season, wk) if {g["home_team"], g["away_team"]} == {home, away}), None)
     if game is None:
-        game = sc.find_game(season, home, away)
+        game = sc.find_game(season, home, away) or sc.last_game(season, home, away)
     if game and game["home_team"] != home and "swap" not in request.args:
         home, away = game["home_team"], game["away_team"]  # use the real venue when they're scheduled
     if game and game["home_team"] != home:
@@ -848,7 +848,8 @@ def matchup():
     lv = line_view(game or dict(home_team=home, away_team=away), pred)
     keys = sc.matchup_keys(season, home, away)
     played = bool(game) and not pd.isna(game.get("home_score"))
-    quick = plain.quick_read(home, away, lv and lv["spread"], lv and lv["total"], keys, injuries,
+    book = lv or (dict(spread=game.get("spread_line"), total=game.get("total_line")) if game else {})
+    quick = plain.quick_read(home, away, book.get("spread"), book.get("total"), keys, injuries,
                              n=len(t), scheduled=bool(game), played=played)
     return render_template(tpl("matchup.html"), quick=quick, term=_terminal(season, game, home, away, pred, injuries), season=season, seasons=seasons, home=home, away=away, game=game,
                            auto_wx=auto_wx, cond=cond, condition=condition, conditions=CONDITION_CHOICES,

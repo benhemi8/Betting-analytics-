@@ -45,13 +45,23 @@ def available():
     return os.path.exists(os.path.join(DATA_DIR, "lines_history.csv.gz"))
 
 
+def _no_history(stamp, season, week):
+    """True for the first week of the data: no earlier game to rate either team from."""
+    games, tg = _inputs(stamp)
+    wk = games[(games["season"] == season) & (games["week"] == week)]
+    if wk.empty:
+        return False
+    # The schedule reaches back further than the play-by-play, so look for rows that have play stats.
+    return not ((tg["date"] < pd.to_datetime(wk["gameday"]).min()) & tg["epa"].notna()).any()
+
+
 @functools.lru_cache(maxsize=8)
 def _week(stamp, season, week):
     if not available():
         return {}
     games, _ = _inputs(stamp)
     wk = games[(games["season"] == season) & (games["week"] == week)]
-    if wk.empty:
+    if wk.empty or _no_history(stamp, season, week):
         return {}
     qb = lm.usual_qbs(games[games["gameday"] <= wk["gameday"].max()])
     wk = wk.join(qb, on="game_id")
@@ -82,6 +92,8 @@ def game(season, home, away, week=None, neutral=False):
         return None
     home, away = lm.TEAM_FIX.get(home, home), lm.TEAM_FIX.get(away, away)
     if week is not None:
+        if _no_history(_stamp(), int(season), int(week)):
+            return None  # a number made from later games would be hindsight
         found = _week(_stamp(), int(season), int(week)).get((away, home))
         # The saved weekly number already knows where the game is played. Use it whenever the page asks about
         # the game as scheduled (a neutral-site game such as the Super Bowl included), so a game page always

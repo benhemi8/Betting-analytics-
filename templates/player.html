@@ -27,7 +27,7 @@
   {% endif %}
   {% if p.car >= 5 %}
   <div class="kpi {{ 'feature' if p.role == 'Runner' }}"><div class="label">Rushing yards</div><div class="value">{{ "{:,}".format(p.rush_yds|int) }}</div>
-    <div class="foot"><span class="rank {{ rank_cls(p.rush_yds_rank, 32) }}">#{{ p.rush_yds_rank }} in NFL</span> {{ p.car|int }} carries · {{ fmt(p.rush_yds / p.car, '{:.1f}') }} ypc</div></div>
+    <div class="foot"><span class="rank {{ rank_cls(p.rush_yds_rank, 32) }}">#{{ p.rush_yds_rank }} in NFL</span> {{ p.car|int }} carries · {{ fmt(p.rush_yds / p.car, '{:.1f}') }} yards a carry</div></div>
   <div class="kpi"><div class="label">Rushing TD</div><div class="value">{{ p.rush_td|int }}</div><div class="foot">{% if simple %}on the ground{% else %}{{ fmt(p.rush_epa / p.car, '{:+.2f}') }} EPA per carry{% endif %}</div></div>
   {% endif %}
   {% if p.tgt >= 5 %}

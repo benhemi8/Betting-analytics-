@@ -13,7 +13,7 @@
   {% if not simple %}
   <div class="tabs" role="tablist" aria-label="Adjustment">
     <a class="{{ 'on' if adjusted }}" href="{{ url_for('trends', season=season) }}">Opponent-adjusted</a>
-    <a class="{{ 'on' if not adjusted }}" href="{{ url_for('trends', season=season, adj=0) }}">Raw</a>
+    <a class="{{ 'on' if not adjusted }}" href="{{ url_for('trends', season=season, adj=0) }}">Not adjusted</a>
   </div>
   {% endif %}
 </section>

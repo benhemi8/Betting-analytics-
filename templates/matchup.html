@@ -45,7 +45,7 @@
   {% macro epa(v) %}{% if v|round(2) == 0 %}0.00{% else %}{{ '{:+.2f}'.format(v)|replace('-', '−') }}{% endif %}{% endmacro %}
   <div class="sit-mu">
     <h2>By down and distance</h2>
-    <p class="hint">EPA per play, garbage time left out. Each offense against the defense it faces, in the downs where the two together are furthest from the league average. A down needs at least 30 plays on both sides to show.</p>
+    <p class="hint">EPA per play, garbage time left out. {{ EPA_PLAIN }} Each offense against the defense it faces, in the downs where the two together are furthest from the league average. A down needs at least 30 plays on both sides to show.</p>
     <div class="sit-mu-grid">
     {% for m in sit_mu %}
       <div>

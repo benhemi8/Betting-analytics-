@@ -38,11 +38,12 @@
     <h1>{{ week_label(week) if week else season ~ ' season' }}</h1>
     {% if left %}
     <p class="lede"><b>{{ left|length }} game{{ 's' if left|length != 1 }} left.</b>
-      The book's line comes first. Our number sits beside it for reference: on {{ "{:,}".format(test.games) }} past games ({{ test.seasons }}) our spread side won {{ test.spread_win }}% and our total side {{ test.total_win }}%, short of the {{ test.break_even }}% needed to profit.
+      The book's line comes first. Our number sits beside it to explain the game, not to beat the line: on {{ "{:,}".format(test.games) }} past games our spread side won {{ test.spread_win }}% and our total side {{ test.total_win }}%, both short of the {{ test.break_even }}% needed to profit. <a href="{{ url_for('record', season=season) }}">How we know</a>.
       {% if missing.injuries %}Injury reports haven't been downloaded yet, so key players out can't be marked.
       {% elif not reports_out %}{{ week_label(week) }} injury reports aren't out yet. Teams file them during game week, and yellow will mark any leading passer, rusher or receiver listed out or doubtful.
       {% elif flagged %}Yellow marks a team's leading passer, rusher or receiver listed out or doubtful.
       {% else %}No leading passer, rusher or receiver is listed out or doubtful this week.{% endif %}</p>
+    <p class="how-to-read"><b>How to read a line.</b> Spread: the team the book favors and by how many points, so <b>-7</b> means it's expected to win by about 7. Total: the points both teams score together. <b>Book</b> is the betting line, <b>Ours</b> is our model's number.</p>
     {% if missing.lines %}<p class="notice">Betting lines haven't been downloaded yet, so the book's line and our number are blank. They appear after the next daily refresh (or run <code>python update_data.py</code>).</p>{% endif %}
     {% elif weeks %}
     <p class="lede">Every game this week has been played.</p>

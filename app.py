@@ -95,7 +95,7 @@ def helpers():
     return dict(fmt=fmt, TEAMS=ns.TEAMS, rank_cls=rank_cls, initials=initials, team_color=team_color, team_ink=team_ink,
                 COND_ICONS=COND_ICONS, heat=gv.heat, MM_SHORT=MM_SHORT, kickoff=sc.kickoff_label, week_label=sc.week_label,
                 week_short=sc.week_short, status=ns.data_status(), BRAND=settings.BRAND, fav=favorite_team(),
-                SITE_URL=settings.SITE_URL, DESCRIPTION=settings.DESCRIPTION, simple=view_mode() == "simple",
+                SITE_URL=settings.SITE_URL, DESCRIPTION=settings.DESCRIPTION, EPA_PLAIN=settings.EPA_PLAIN, simple=view_mode() == "simple",
                 view=view_mode(), plain=plain, simple_enabled=settings.SIMPLE_MODE_ENABLED)
 
 

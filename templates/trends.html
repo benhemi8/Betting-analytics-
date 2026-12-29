@@ -8,7 +8,7 @@
     <div class="eyebrow">{{ season }} season · through week {{ week }}</div>
     <h1>Who's trending</h1>
     {% if simple %}<p class="sub">Which teams are playing better or worse lately, from their last 3 games compared with their whole season. The table also says whether those 3 opponents were tougher or easier than average.</p>
-    {% else %}<p class="sub">Each team's last 3 games compared with its whole season. Net EPA is offense EPA per play minus defense EPA allowed.</p>{% endif %}
+    {% else %}<p class="sub">Each team's last 3 games compared with its whole season. Net EPA is offense EPA per play minus defense EPA allowed. {{ EPA_PLAIN }}</p>{% endif %}
   </div>
   {% if not simple %}
   <div class="tabs" role="tablist" aria-label="Adjustment">

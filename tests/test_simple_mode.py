@@ -156,7 +156,7 @@ def test_simple_insights_and_players_have_no_epa(client):
 def test_advanced_insights_keep_every_number(client):
     client.set_cookie("view", "advanced")
     assert "Rank over time" in client.get("/trends").data.decode()
-    assert "Most exploitable spots" in client.get("/defense").data.decode()
+    assert "Where defenses give up the most" in client.get("/defense").data.decode()
     assert "Pass yds" in client.get("/players").data.decode()
 
 

@@ -15,8 +15,9 @@ matchup page showed blank spread, total and moneyline cells. This fills only tho
   its own plan, so lines can never eat the credits live scores counts on.
 - The line shown is the most common one across US books (the median breaks ties), and prices are the
   median price across books, so one odd book can't move it.
-- Any failure (no key, network, bad reply, budget reached) writes nothing new. Saved lines older than
-  MAX_AGE are ignored by pages.
+- Any failure (no key, network, bad reply, budget reached) writes nothing new and never raises. A
+  good reply is merged into the saved file, so a game it leaves out keeps the line saved earlier.
+  Each game keeps its own fetch time, and pages ignore a game's line once it is older than MAX_AGE.
 - The key is sent only as a request parameter and never printed, logged or saved elsewhere.
 """
 import argparse
@@ -90,9 +91,18 @@ def _decimal_to_american(d):
     return int(round((d - 1) * 100)) if d >= 2 else int(round(-100 / (d - 1)))
 
 
+def _price(p):
+    """An American price as a float, or None when it isn't one (text, 0, between -100 and +100)."""
+    try:
+        p = float(p)
+    except (TypeError, ValueError):
+        return None
+    return p if p == p and abs(p) >= 100 else None
+
+
 def _median_price(prices):
     """Median of American prices, taken in decimal odds so -105 and +105 don't average to 0."""
-    prices = [p for p in prices if p is not None]
+    prices = [p for p in (_price(x) for x in prices) if p is not None]
     if not prices:
         return None
     return _decimal_to_american(statistics.median(_american_to_decimal(p) for p in prices))
@@ -148,7 +158,11 @@ def match_games(events, sched):
     """{game_id: lines} for events that match an unplayed scheduled game (same teams, within a day)."""
     out = {}
     rows = [r for r in sched.to_dict("records") if _blank(r.get("home_score"))]
-    for e in events or []:
+    if not isinstance(events, list):  # e.g. a 200 reply that is an error object
+        return out
+    for e in events:
+        if not isinstance(e, dict):
+            continue
         home, away = ls.NAME_TO_ABBR.get(e.get("home_team")), ls.NAME_TO_ABBR.get(e.get("away_team"))
         start = ls._parse(e.get("commence_time"))
         if not (home and away and start):
@@ -156,7 +170,10 @@ def match_games(events, sched):
         for r in rows:
             ko = ls.sc.kickoff_time(r)
             if r.get("home_team") == home and r.get("away_team") == away and ko and abs(ko - start) <= datetime.timedelta(days=1):
-                c = consensus(e)
+                try:
+                    c = consensus(e)
+                except (AttributeError, TypeError, ValueError, KeyError, ZeroDivisionError):
+                    c = {}  # one malformed event is skipped; the rest are still used
                 if c:
                     out[r["game_id"]] = c
                 break
@@ -196,29 +213,45 @@ def update(sched=None, now=None, get=None):
     if resp.status_code != 200:
         return f"book lines: HTTP {resp.status_code}"
     try:
-        games = match_games(resp.json(), sched)
+        body = resp.json()
     except ValueError:
         return "book lines: reply was not JSON"
+    try:
+        games = match_games(body, sched)
+    except Exception as e:  # noqa: BLE001 - an odd reply writes nothing; it must not stop the refresh loop
+        return f"book lines: reply could not be read ({type(e).__name__})"
     if not games:
         return f"book lines: no lines posted yet ({usage.get('remaining', '?')} credits left)"
-    ls._write_json(os.path.join(ls.DATA_DIR, OUT_FILE), dict(fetched_utc=ls._iso(now), source=SOURCE, games=games))
+    # Keep lines saved earlier for games this reply left out (books pulled the line, or a short reply),
+    # the same "keep a line once seen" rule nflverse lines follow. Each game keeps its own fetch time.
+    stamp = ls._iso(now)
+    merged = _saved_games()
+    merged.update({gid: dict(g, fetched_utc=stamp) for gid, g in games.items()})
+    ls._write_json(os.path.join(ls.DATA_DIR, OUT_FILE), dict(fetched_utc=stamp, source=SOURCE, games=merged))
     return f"book lines: saved {len(games)} games ({usage.get('remaining', '?')} credits left)"
 
 
-def load(now=None):
-    """Saved Odds API lines: {game_id: lines}, or {} if missing or older than MAX_AGE."""
+def _saved_games():
+    """Every game in the saved file, each with its own fetched_utc (older files had one for the file)."""
     try:
         with open(os.path.join(ls.DATA_DIR, OUT_FILE)) as f:
             d = json.load(f)
-    except (OSError, ValueError):
+        games = d.get("games") or {}
+        return {gid: dict(g, fetched_utc=g.get("fetched_utc") or d.get("fetched_utc"))
+                for gid, g in games.items() if isinstance(g, dict)}
+    except (OSError, ValueError, AttributeError):
         return {}
-    fetched = ls._parse(d.get("fetched_utc"))
-    if not fetched or (now or ls._now()) - fetched > MAX_AGE:
-        return {}
-    games = d.get("games") or {}
-    for g in games.values():
-        g["fetched_utc"] = d["fetched_utc"]
-    return games
+
+
+def load(now=None):
+    """Saved Odds API lines: {game_id: lines}, leaving out any game whose line is older than MAX_AGE."""
+    now = now or ls._now()
+    out = {}
+    for gid, g in _saved_games().items():
+        fetched = ls._parse(g.get("fetched_utc")) if g.get("fetched_utc") else None
+        if fetched and now - fetched <= MAX_AGE:
+            out[gid] = g
+    return out
 
 
 def fill(row, saved):

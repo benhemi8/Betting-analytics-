@@ -461,6 +461,9 @@ def line_view(g, pred):
     if total is not None and total == total:
         out["total"] = total
         out["tgap"] = round(abs(our_total - total), 1)
+    # Lines nflverse hasn't posted yet, filled from The Odds API (see odds_lines.py): say so and when.
+    out["source"] = g.get("line_source")
+    out["source_at"] = _et(g["line_fetched_utc"]) if g.get("line_fetched_utc") else None
     return out
 
 

@@ -140,6 +140,7 @@
         <tr><th scope="row">Our win chance</th><td><b class="n">{{ home }} {{ (100 * lv.p_home)|round|int }}%</b></td></tr>
       </tbody>
     </table>
+    {% if lv.source %}<p class="note src">Lines from {{ lv.source }}, the most common line across US books{% if lv.source_at %} at {{ lv.source_at }} ET{% endif %}. nflverse hasn't posted this game yet, and its line replaces this one once it does.</p>{% endif %}
     <p class="note">On {{ "{:,}".format(test.games) }} games the model never saw, our side beat the closing line {{ test.spread_win }}% of the time on spreads and {{ test.total_win }}% on totals. Betting needs {{ test.break_even }}%, so the book's line is the better number. <a href="{{ url_for('record', season=season) }}">Record</a></p>
     {% endif %}
     <p class="empty">Line movement isn't tracked for this game. We started saving lines on Dec 27, so a chart shows here once a saved line moves.</p>

@@ -178,9 +178,16 @@ def upcoming_weeks(season):
     return [int(w) for w in open_weeks]
 
 
+def _with_book_lines(rows):
+    """Fill blank lines on unplayed games from saved Odds API lines (nflverse always wins when it has one)."""
+    import odds_lines  # here, not at the top: odds_lines imports live_scores, which imports this module
+    saved = odds_lines.load()
+    return [odds_lines.fill(r, saved) for r in rows] if saved else rows
+
+
 def week_games(season, week):
     s = schedule()
-    return s[(s["season"] == season) & (s["week"] == week)].to_dict("records")
+    return _with_book_lines(s[(s["season"] == season) & (s["week"] == week)].to_dict("records"))
 
 
 def find_game(season, home, away):
@@ -191,7 +198,7 @@ def find_game(season, home, away):
     m = s[(s["season"] == season) & s["home_score"].isna() &
           (((s["home_team"] == home) & (s["away_team"] == away)) |
            ((s["home_team"] == away) & (s["away_team"] == home)))]
-    return m.sort_values("week").iloc[0].to_dict() if len(m) else None
+    return _with_book_lines([m.sort_values("week").iloc[0].to_dict()])[0] if len(m) else None
 
 
 # ---------- Predictor ----------

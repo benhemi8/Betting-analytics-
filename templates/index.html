@@ -18,10 +18,21 @@
 </section>
 
 <!-- LIVE:START -->
-<section class="section" id="live">
-  <div class="section-head"><h2>Live scores</h2></div>
-  <p class="sub">No games right now.</p>
-</section>
+<div class="live-scores-container" data-source="ESPN">
+    <div class="live-updates-header">
+        <span class="status-indicator">--</span>
+        <span class="status-text">Awaiting game data...</span>
+    </div>
+    <div class="live-events-list">
+        <!-- JSON 'events' array was empty, so no game updates are currently available. -->
+        <div class="no-events-message">
+            No live scores, player leaders, or significant events reported at this time.
+        </div>
+    </div>
+    <div class="data-footer">
+        <span class="generated-at">Data timestamp: 2026-12-30T03:12:04.296144+00:00</span>
+    </div>
+</div>
 <!-- LIVE:END -->
 
 <section class="section">

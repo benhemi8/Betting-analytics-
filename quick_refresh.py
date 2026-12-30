@@ -12,7 +12,8 @@ What it does, and what it never does
 - Never touches the track record, play-by-play, injuries, rosters or forecasts (the daily refresh does those).
 - Pages pick up the new files on their own: the schedule and lines are cached by file time, so no reload is needed.
 - Waits if the daily refresh is running (shared lock file), so the two never write at the same time.
-Each pass also asks live_scores.py for in-game scores from The Odds API, on a hard monthly credit budget.
+Each pass also asks live_scores.py for in-game scores from The Odds API, on a hard monthly credit budget,
+and odds_lines.py for book lines on upcoming games nflverse hasn't posted a line for (same budget).
 Team records and stats still come from play-by-play, which the daily refresh updates.
 """
 import argparse
@@ -121,6 +122,11 @@ def main(argv=None):
             print(f"{stamp} {live_scores.update()}", flush=True)  # budgeted; does nothing unless a game is on
         except Exception as e:  # noqa: BLE001 - live scores are extra; nflverse keeps the site right
             print(f"{stamp} live scores: failed ({type(e).__name__})", flush=True)
+        try:
+            import odds_lines
+            print(f"{stamp} {odds_lines.update()}", flush=True)  # budgeted; does nothing unless a line is blank
+        except Exception as e:  # noqa: BLE001 - extra lines only fill blanks; nflverse keeps the site right
+            print(f"{stamp} book lines: failed ({type(e).__name__})", flush=True)
         if not args.loop:
             return 0
         time.sleep(LOOP_MINUTES * 60)

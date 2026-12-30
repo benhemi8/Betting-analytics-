@@ -5,6 +5,8 @@
 
 quick_refresh.py calls update() on every pass of its loop. Rules:
 - Only calls while a game is in progress (kickoff to 4 hours after, and nflverse has no final score yet).
+- Book lines (odds_lines.py) share the same credits and usage file. Their unspent monthly share
+  (LINES_SHARE) is kept out of this plan, so score checks never count on credits lines may need.
 - One call costs 1 credit (live and upcoming games only, no daysFrom). It never spends below RESERVE: it
   stops when The Odds API's own x-requests-remaining header, or our own count for the calendar month,
   says fewer than RESERVE credits are left of MONTHLY_CREDITS.
@@ -41,6 +43,7 @@ URL = "https://api.the-odds-api.com/v4/sports/americanfootball_nfl/scores/"
 
 MONTHLY_CREDITS = 500     # the free plan; raise this if the plan is upgraded
 RESERVE = 25              # never spend the last 25
+LINES_SHARE = 150         # credits a month set aside for book lines (odds_lines.py); kept out of this plan
 MIN_INTERVAL = datetime.timedelta(minutes=10)
 GAME_LENGTH = datetime.timedelta(hours=4)
 STALE_AFTER = datetime.timedelta(minutes=30)
@@ -94,7 +97,8 @@ def load_usage(now=None):
         u = {}
     if u.get("month") != month:
         # New month: start our count again and forget the provider's old count (its next reply tells us anew).
-        u = dict(month=month, calls=0, remaining=None, last_call_utc=u.get("last_call_utc"))
+        u = dict(month=month, calls=0, remaining=None, last_call_utc=u.get("last_call_utc"),
+                 lines_credits=0, lines_last_call_utc=u.get("lines_last_call_utc"))
     return u
 
 
@@ -103,6 +107,11 @@ def credits_left(usage):
     ours = MONTHLY_CREDITS - int(usage.get("calls") or 0)
     theirs = usage.get("remaining")
     return min(ours, int(theirs)) if theirs is not None else ours
+
+
+def lines_share_left(usage):
+    """Credits of this month's book-lines share (odds_lines.py) not spent yet."""
+    return max(0, LINES_SHARE - int(usage.get("lines_credits") or 0))
 
 
 def _in_progress(sched, now):
@@ -141,8 +150,11 @@ def game_minutes_left(sched, now):
 
 
 def interval(sched, now, usage):
-    """How long to wait between calls so the spendable credits cover every game minute left this month."""
-    spendable = credits_left(usage) - RESERVE
+    """How long to wait between calls so the spendable credits cover every game minute left this month.
+
+    The unspent part of the book-lines share is not spendable here, so lines and scores never compete.
+    """
+    spendable = credits_left(usage) - RESERVE - lines_share_left(usage)
     if spendable <= 0:
         return None
     minutes = game_minutes_left(sched, now)
@@ -243,7 +255,8 @@ def main(argv=None):
     if args.status:
         usage = load_usage()
         print(dict(key_present=bool(api_key()), month=usage["month"], calls_this_month=usage["calls"],
-                   provider_remaining=usage.get("remaining"), spendable=credits_left(usage) - RESERVE))
+                   provider_remaining=usage.get("remaining"), lines_credits=int(usage.get("lines_credits") or 0),
+                   spendable=credits_left(usage) - RESERVE - lines_share_left(usage)))
         return 0
     print(update())
     return 0

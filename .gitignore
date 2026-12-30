@@ -14,3 +14,4 @@ data/.refresh.lock
 data/*.tmp
 data/live_scores.json
 odds_api_key
+data/odds_lines.json

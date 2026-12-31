@@ -7,7 +7,7 @@ BRAND = "Linework Analytics"
 SITE_URL = "https://www.lineworka.com"
 
 # One plain line on what the site is: the home page says it first, and link previews and search results use it.
-EPA_PLAIN = ("EPA means expected points added: how much one play changes a team's chances of scoring. "
+EPA_PLAIN = ("EPA means expected points added: how many points one play adds to what the offense can expect to score. "
              "Above 0 helps the offense, below 0 helps the defense.")
 DESCRIPTION = "NFL team and player numbers for every game this week, next to the book's line."
 

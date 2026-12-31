@@ -27,7 +27,7 @@
     {% set worst_run = d|sort(attribute='ypc', reverse=True) %}
     {% set worst_pass = d|sort(attribute='ypd', reverse=True) %}
     {% set worst_rz = d|sort(attribute='rz', reverse=True) %}
-    {% set specs = [('On the ground', worst_run, 'ypc', '{:.1f} yards a carry'), ('Through the air', worst_pass, 'ypd', '{:.1f} yards a pass play'), ('Near the goal line', worst_rz, 'rz', '{:.0%} of trips end in a TD')] if simple else [('On the ground', worst_run, 'ypc', '{:.2f} ypc'), ('Through the air', worst_pass, 'ypd', '{:.2f} yds/dropback'), ('In the red zone', worst_rz, 'rz', '{:.0%} TD')] %}
+    {% set specs = [('On the ground', worst_run, 'ypc', '{:.1f} yards a carry'), ('Through the air', worst_pass, 'ypd', '{:.1f} yards a pass play'), ('Near the goal line', worst_rz, 'rz', '{:.0%} of trips end in a TD')] if simple else [('On the ground', worst_run, 'ypc', '{:.2f} yards a carry'), ('Through the air', worst_pass, 'ypd', '{:.2f} yards a pass play'), ('In the red zone', worst_rz, 'rz', '{:.0%} TD')] %}
     {% for title, rows, key, spec in specs %}
     <h3 style="margin-top:14px">{{ title }}</h3>
     <ol class="leader-list">{% for r in rows[:3] %}<li><a class="who" href="{{ url_for('team', abbr=r.team, season=season) }}#defense">{{ r.name }}</a><span class="val">{{ fmt(r[key], spec) }}</span></li>{% endfor %}</ol>

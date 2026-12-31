@@ -1447,3 +1447,10 @@ body.term .search { min-width: 0; max-width: min(260px, 100%); }
 .how-to-read { color: var(--pencil); max-width: 64ch; margin: 10px 0 0; font-size: 0.92rem; }
 .how-to-read b { color: var(--ink); font-weight: 600; }
 abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+
+/* The short version: three plain lines above the game screen. */
+.tm-quick { margin: 0 0 14px; border-top: 1px solid var(--rule); }
+.tm-quick div { display: grid; grid-template-columns: 9.5rem 1fr; gap: 2px 14px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.tm-quick dt { color: var(--pencil); font-size: 0.84rem; }
+.tm-quick dd { margin: 0; max-width: 70ch; }
+@media (max-width: 600px) { .tm-quick div { grid-template-columns: 1fr; } }

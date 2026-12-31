@@ -162,6 +162,46 @@ def story(home, away, spread, keys, n=32, with_line=True):
     return " ".join(bits)
 
 
+def quick_read(home, away, spread, total, keys, injuries, n=32, scheduled=True, played=False):
+    """The three lines at the top of a matchup: the book's line, the biggest mismatch and key players out.
+
+    injuries is {team: nfl injury rows, or None when there is no report}, rows marked key=True for a
+    team's leading passer, rusher or receiver who is out or doubtful."""
+    fav = favored(home, away, spread)
+    if fav:
+        if played:
+            fav = "Before the game: " + fav
+        line = fav + "."
+        if total is not None and total == total:
+            line += f" The book's total is {points(total)}."
+    elif not scheduled:
+        line = "This isn't a game on the schedule, so there's no book line."
+    else:
+        line = "No book line posted yet."
+
+    # Without a game there is no report to speak of: the latest one could be weeks old.
+    teams = [t for t in (away, home) if t in injuries] if scheduled else []
+    out = [injury_line(p, t) for t in teams for p in (injuries[t] or []) if p.get("key")]
+    missing = [nick(t) for t in teams if injuries[t] is None]
+    # An empty list is a report with practice notes only: nobody has a game status, which isn't "healthy".
+    pending = [nick(t) for t in teams if injuries[t] is not None and not injuries[t]]
+    said = ["; ".join(out) + "."] if out else []
+    if teams and not (out or missing or pending):
+        said.append("No leading passer, rusher or receiver is listed out or doubtful.")
+    if missing:
+        said.append(f"No injury report yet for the {' or the '.join(missing)}.")
+    if pending:
+        said.append(f"No game statuses yet for the {' or the '.join(pending)}.")
+    players = " ".join(said)
+
+    rows = [("Line", line)]
+    if keys:
+        rows.append(("Biggest mismatch", edge(keys[0], n)["sentence"]))
+    if players:
+        rows.append(("Key players", players))
+    return rows
+
+
 def likely_score(home, away, home_pts, away_pts):
     """'Most likely around Broncos 24, Chiefs 20', winner first, whole points (never a tie unless it is one)."""
     h, a = float(home_pts), float(away_pts)

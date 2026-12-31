@@ -201,6 +201,17 @@ def find_game(season, home, away):
     return _with_book_lines([m.sort_values("week").iloc[0].to_dict()])[0] if len(m) else None
 
 
+def last_game(season, home, away):
+    """The latest played game between these teams (either way round), if they've met."""
+    s = schedule()
+    if s.empty:
+        return None
+    m = s[(s["season"] == season) & s["home_score"].notna() &
+          (((s["home_team"] == home) & (s["away_team"] == away)) |
+           ((s["home_team"] == away) & (s["away_team"] == home)))]
+    return m.sort_values("week").iloc[-1].to_dict() if len(m) else None
+
+
 # ---------- Predictor ----------
 
 def _ratings(season):

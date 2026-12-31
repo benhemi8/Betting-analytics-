@@ -4,7 +4,7 @@
 {% set nick = {away: TEAMS[away][0].split(' ')[-1], home: TEAMS[home][0].split(' ')[-1]} %}
 {% set keep = {} %}{% for k in ('swap', 'neutral', 'cond', 'week') %}{% if request.args.get(k) %}{% set _ = keep.update({k: request.args.get(k)}) %}{% endif %}{% endfor %}
 {% macro zlink(ball, pz, rz, anchor='t-field') %}{{ url_for('matchup', season=season, home=home, away=away, ball=ball, pz=pz, rz=rz, **keep) }}#{{ anchor }}{% endmacro %}
-{% macro spread_txt(team_home, team_away, line) %}{% if line is none or line != line %}No line yet{% elif line == 0 %}PK{% else %}{{ team_home if line > 0 else team_away }} -{{ '%g'|format(line|abs) }}{% endif %}{% endmacro %}
+{% macro spread_txt(team_home, team_away, line) %}{% if line is none or line != line %}No line yet{% elif line == 0 %}Even{% else %}{{ team_home if line > 0 else team_away }} -{{ '%g'|format(line|abs) }}{% endif %}{% endmacro %}
 {% macro status(p) %}{% if p.inj %}<span class="mk">{{ p.inj.status }}</span>{% elif injuries[T.ball] is none %}<span class="dim">No report yet</span>{% else %}<span class="dim">Not listed</span>{% endif %}{% endmacro %}
 
 {% if T.tape %}
@@ -38,6 +38,11 @@
     </form>
   </details>
 </div>
+
+<dl class="tm-quick" aria-label="The short version">
+  {% for label, text in quick %}<div><dt>{{ label }}</dt><dd>{{ text }}</dd></div>
+  {% endfor %}
+</dl>
 
 <nav class="tm-jump" aria-label="Jump to">
   <a href="#t-field">Field</a><a href="#t-drill">Who gets the ball</a><a href="#t-line">Line</a><a href="#t-sim">Eagle Eye</a><a href="#t-inj">Injuries</a><a href="#t-form">Form</a>
@@ -125,7 +130,7 @@
   <section class="p s3" id="t-line" aria-label="Line">
     <h2>Line <small>sportsbook consensus</small></h2>
     {% if not lv %}
-    <p class="empty">Betting lines haven't been downloaded yet. They appear after the next daily refresh.</p>
+    <p class="empty">{% if game and game.home_score is not none and game.home_score == game.home_score %}We have no number for this game: there are no earlier games in our data to work it out from.{% else %}Betting lines haven't been downloaded yet. They appear after the next daily refresh.{% endif %}</p>
     {% else %}
     {% set P = T.prices or {} %}
     <table class="book">
@@ -174,7 +179,7 @@
       </tbody></table>
       {% endif %}
     {% endfor %}
-    <p class="note">Yellow marks a leading passer, rusher or receiver, or a player on the field tables above. Injuries aren't in our number; the book's line usually reflects them.</p>
+    <p class="note">Questionable means a player might still play; doubtful means they probably won't. Yellow marks a leading passer, rusher or receiver, or a player on the field tables above. Injuries aren't in our number; the book's line usually reflects them.</p>
   </section>
 
   <section class="p s4" id="t-form" aria-label="Recent form">

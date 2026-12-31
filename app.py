@@ -426,9 +426,9 @@ def _game_card(season, g):
 
 
 def _fmt_spread(team, line):
-    """'KC -3', 'SF +2.5' or 'KC PK' from one team's point of view (line < 0 means that team gives points)."""
+    """'KC -3', 'SF +2.5' or 'KC Even' from one team's point of view (line < 0 means that team gives points)."""
     if line == 0:
-        return f"{team} PK"
+        return f"{team} Even"
     return f"{team} {'+' if line > 0 else '-'}{abs(line):g}"
 
 
@@ -455,7 +455,7 @@ def line_view(g, pred):
     spread = pred.get("spread_line") if pred.get("spread_line") is not None else g.get("spread_line")
     total = pred.get("total_line") if pred.get("total_line") is not None else g.get("total_line")
     if spread is not None and spread == spread:  # NaN check
-        out["book"] = _fmt_spread(home if spread > 0 else away, -abs(spread)) if spread else "PK"
+        out["book"] = _fmt_spread(home if spread > 0 else away, -abs(spread)) if spread else "Even"
         out["spread"] = spread  # home team's view: above 0 means the home team gives points
         out["gap"] = round(abs(margin - spread), 1)
     if total is not None and total == total:
@@ -652,7 +652,7 @@ def _record_row(r, old_spread, old_total):
         if v is None or v != v:
             return None
         v = round(float(v), 1)
-        return _fmt_spread(home if v > 0 else away, -abs(v)) if v else "PK"
+        return _fmt_spread(home if v > 0 else away, -abs(v)) if v else "Even"
     num = lambda v: None if v is None or v != v else float(v)
     return dict(game_id=r["game_id"], week=int(r["week"]), home=home, away=away, kickoff=_et(r["kickoff_utc"]),
                 saved=_et(r["saved_utc"]), book=spread(r["spread_line"]), ours=spread(r["our_margin"]),
@@ -731,7 +731,7 @@ def _ee_card(r):
     def spread(v):
         if v is None:
             return None
-        return _fmt_spread(home if v > 0 else away, -abs(v)) if v else "PK"
+        return _fmt_spread(home if v > 0 else away, -abs(v)) if v else "Even"
     b = r["margin_buckets"]
     labels = (f"{away} by 8+", f"{away} by 4-7", f"{away} by 1-3", "Tied after 60 min",
               f"{home} by 1-3", f"{home} by 4-7", f"{home} by 8+")
@@ -835,7 +835,7 @@ def matchup():
     if wk:  # a link from a week's list opens that week's game, even one already played
         game = next((g for g in sc.week_games(season, wk) if {g["home_team"], g["away_team"]} == {home, away}), None)
     if game is None:
-        game = sc.find_game(season, home, away)
+        game = sc.find_game(season, home, away) or sc.last_game(season, home, away)
     if game and game["home_team"] != home and "swap" not in request.args:
         home, away = game["home_team"], game["away_team"]  # use the real venue when they're scheduled
     if game and game["home_team"] != home:
@@ -848,12 +848,18 @@ def matchup():
     neutral = request.args.get("neutral") == "1" or bool(game and game.get("location") == "Neutral")
     pred = our.game(season, home, away, week=game["week"] if game else None, neutral=neutral)
     injuries = {x: injury_list(season, x, int(game["week"]) if game else None) for x in (away, home)}
-    return render_template(tpl("matchup.html"), term=_terminal(season, game, home, away, pred, injuries), season=season, seasons=seasons, home=home, away=away, game=game,
+    lv = line_view(game or dict(home_team=home, away_team=away), pred)
+    keys = sc.matchup_keys(season, home, away)
+    played = bool(game) and not pd.isna(game.get("home_score"))
+    book = lv or (dict(spread=game.get("spread_line"), total=game.get("total_line")) if game else {})
+    quick = plain.quick_read(home, away, book.get("spread"), book.get("total"), keys, injuries,
+                             n=len(t), scheduled=bool(game), played=played)
+    return render_template(tpl("matchup.html"), quick=quick, term=_terminal(season, game, home, away, pred, injuries), season=season, seasons=seasons, home=home, away=away, game=game,
                            auto_wx=auto_wx, cond=cond, condition=condition, conditions=CONDITION_CHOICES,
                            pred=pred, rh=t.loc[home].to_dict(), ra=t.loc[away].to_dict(),
-                           keys=sc.matchup_keys(season, home, away), n_teams=len(t), neutral=neutral,
+                           keys=keys, n_teams=len(t), neutral=neutral,
                            week=ns.last_week(season), active="games", **_side_by_side(season, away, home),
-                           lv=line_view(game or dict(home_team=home, away_team=away), pred),
+                           lv=lv,
                            explain=our.explain(pred), sit_mu=_sit_matchups(season, away, home),
                            pos_mu=_pos_matchups(season, away, home),
                            test=settings.MODEL_TEST, missing=_missing_files(),

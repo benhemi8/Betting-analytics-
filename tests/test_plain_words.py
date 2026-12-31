@@ -40,7 +40,7 @@ def test_epa_is_explained_where_it_is_used(client, path):
 
 def test_team_zone_hint_has_epa_tip(client):
     html = page(client, "/team/KC")
-    assert 'title="' + settings.EPA_PLAIN.replace("'", "&#39;") + '"' in html
+    assert '<p class="hint">' + settings.EPA_PLAIN.replace("'", "&#39;") + "</p>" in html  # visible: phones can't hover
 
 
 def test_defense_heading_is_football_not_betting(client):

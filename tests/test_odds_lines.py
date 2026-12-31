@@ -230,3 +230,57 @@ def test_pages_show_the_filled_line_and_say_where_it_came_from(dirs):
         p = posted.iloc[0]
         other = c.get(f"/matchup?home={p['home_team']}&away={p['away_team']}&season={season}&week={int(p['week'])}")
         assert "Lines from The Odds API" not in other.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("body", [
+    {"message": "You have reached your quota"},          # a 200 reply that is an error object
+    ["not", "objects", 3],                                # a list of non-objects
+    [dict(SF_ARI, bookmakers=[book("a", 10.5, 47.5, 0, 0, sp=(0, 0), tp=(0, 0))])],   # prices of 0
+    [dict(SF_ARI, bookmakers=[book("a", 10.5, 47.5, "x", "y", sp=("x", "y"))])],      # text prices
+    [dict(SF_ARI, bookmakers=["junk", dict(key="b", markets=["junk", dict(key="spreads", outcomes="x")])])],
+])
+def test_bad_but_successful_replies_never_raise(dirs, body):
+    _, get = recorder(body)
+    msg = ol.update(WEEK18, NOW, get)              # must not raise
+    assert msg.startswith("book lines:") and KEY not in msg
+    saved = ol.load(NOW)
+    for g in saved.values():                        # anything saved is a real price, never 0 or text
+        for f in ("home_moneyline", "away_moneyline", "home_spread_odds", "over_odds"):
+            assert g.get(f) is None or abs(g[f]) >= 100
+
+
+def test_a_bad_price_at_one_book_keeps_the_others():
+    e = dict(SF_ARI, bookmakers=SF_ARI["bookmakers"] + [book("z", 10.5, 47.5, 0, "x", sp=(0, "x"))])
+    c = ol.consensus(e)
+    assert c["home_moneyline"] == 400 and c["spread_line"] == -10.5
+
+
+PIT_BAL = dict(id="e2", commence_time="2027-01-10T18:00:00Z", home_team="Baltimore Ravens",
+               away_team="Pittsburgh Steelers",
+               bookmakers=[book("a", -1.5, 41.5, -125, 105, home="Baltimore Ravens", away="Pittsburgh Steelers")])
+
+
+def test_a_shorter_later_reply_keeps_lines_saved_earlier(dirs):
+    _, get = recorder([SF_ARI, PIT_BAL])
+    assert "saved 2 games" in ol.update(WEEK18, NOW, get)
+    later = NOW + datetime.timedelta(hours=7)
+    moved = dict(PIT_BAL, bookmakers=[book("a", -2.5, 42.5, -135, 115, home="Baltimore Ravens",
+                                           away="Pittsburgh Steelers")])
+    _, get = recorder([moved])                      # SF-ARI's line was pulled
+    assert "saved 1 games" in ol.update(WEEK18, later, get)
+    saved = ol.load(later)
+    assert saved["2026_18_SF_ARI"]["spread_line"] == -10.5          # kept from the first reply
+    assert saved["2026_18_SF_ARI"]["fetched_utc"] == ls._iso(NOW)   # with its own, older time
+    assert saved["2026_18_PIT_BAL"]["spread_line"] == 2.5           # updated
+    assert saved["2026_18_PIT_BAL"]["fetched_utc"] == ls._iso(later)
+    # Each game ages out on its own clock.
+    assert set(ol.load(NOW + datetime.timedelta(days=3, hours=1))) == {"2026_18_PIT_BAL"}
+
+
+def test_a_failed_reply_keeps_the_saved_file(dirs):
+    _, get = recorder([SF_ARI])
+    ol.update(WEEK18, NOW, get)
+    before = (dirs / "data" / ol.OUT_FILE).read_text()
+    _, get = recorder({"message": "quota"})
+    ol.update(WEEK18, NOW + datetime.timedelta(hours=7), get)
+    assert (dirs / "data" / ol.OUT_FILE).read_text() == before
